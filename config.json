@@ -24,5 +24,8 @@
   "CLOCK_PERIOD": 10.0,
   "FP_CORE_UTIL": 40,
   "PL_TARGET_DENSITY": 0.45,
-  "PDK": "sky130A"
+  "PDK": "sky130A" ,
+
+  "PNR_SDC_FILE": "dir::constraints/CPU.sdc",
+"SIGNOFF_SDC_FILE": "dir::constraints/CPU.sdc"
 }
