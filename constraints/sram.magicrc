@@ -1,0 +1,49 @@
+# Project-local SKY130 import compatibility for the hard SRAM22 macro.
+# These six process layers have no model in the installed Magic technology.
+# Ignore them in Magic's working representation, NEVER in the source GDS.
+# Stream-out must retain the raw SRAM GDS through OpenLane's macro blackbox.
+source $::env(_TCL_ENV_IN)
+if {[info exists ::env(MAGIC_MACRO_STD_CELL_SOURCE)] &&
+    $::env(MAGIC_MACRO_STD_CELL_SOURCE) ne "macro"} {
+    error "SRAM import requires MAGIC_MACRO_STD_CELL_SOURCE=macro to preserve raw GDS"
+}
+set sram_base_tech [file join $::env(PDK_ROOT) $::env(PDK) libs.tech magic sky130A.tech]
+set sram_fd [open $sram_base_tech r]
+set sram_tech [read $sram_fd]
+close $sram_fd
+set sram_anchor " options ignore-unknown-layer-labels"
+if {[string first $sram_anchor $sram_tech] < 0} {
+    error "Unsupported SKY130 Magic technology: CIF input anchor not found"
+}
+set sram_import {
+ # SRAM22 layers absent from the base Magic model. Source GDS is preserved.
+ ignore SRAM_PWELL
+ ignore SRAM_NCM
+ ignore SRAM_CFOM_ADD
+ ignore SRAM_CFOM_DROP
+ ignore SRAM_CP1M_ADD
+ ignore SRAM_CLI1M_ADD
+ calma SRAM_PWELL 64 44
+ calma SRAM_NCM 92 44
+ calma SRAM_CFOM_ADD 22 21
+ calma SRAM_CFOM_DROP 22 22
+ calma SRAM_CP1M_ADD 33 43
+ calma SRAM_CLI1M_ADD 115 43
+}
+set sram_tech [string map [list $sram_anchor "$sram_anchor\n$sram_import"] $sram_tech]
+set sram_local_tech [file join $::env(STEP_DIR) sky130A_sram.tech]
+set sram_fd [open $sram_local_tech w]
+puts -nonewline $sram_fd $sram_tech
+close $sram_fd
+tech load $sram_local_tech
+if {[tech name] ne "sky130A"} {error "Failed to load SRAM-compatible SKY130 technology"}
+set scalefac [tech lambda]
+if {[lindex $scalefac 1] < 2} {scalegrid 1 2}
+drc euclidean on
+# Load the standard PDK Tcl helpers, including magic::i2u used by extraction.
+source [file join $::env(PDK_ROOT) $::env(PDK) libs.tech magic sky130A.tcl]
+ext2spice scale off
+snap lambda
+set VDD VPWR
+set GND VGND
+set SUB VSUBS
