@@ -1,110 +1,41 @@
-# RV32I Single-Cycle RISC-V CPU
+# Pipelined RV32I CPU with declared memories
 
-A 32-bit single-cycle RISC-V processor implemented in SystemVerilog with separate instruction and data memories.
+Separate copy of CPU_RV32I using 64 x 32-bit SystemVerilog arrays for both
+instruction and data memory. Reads are combinational; writes occur on clk's
+rising edge. IF/ID explicitly registers instructions and MEM/WB registers load
+data. The five stages, forwarding muxes, load-use stall, and EX branch/jump
+flush are retained.
 
-The project was built to explore CPU architecture, RTL design, functional verification, and the ASIC physical-design flow. The processor currently implements 31 RV32I base instructions, covering integer arithmetic and logic, immediate operations, conditional branches, jumps, upper-immediate operations, and word-level memory access with LW and SW.
+The CPU ports are unchanged. Hold reset high and use mem_prog_we,
+mem_prog_data_select (0 instruction / 1 data), mem_prog_addr[5:0], and
+mem_prog_data[31:0] to load words. Deassert mem_prog_we before releasing reset.
+Reset preserves the arrays. Byte-address bits [7:2] select words; higher bits
+alias and low bits are ignored. Only LW/SW are supported.
 
-The RTL has also been taken through the OpenLane RTL-to-GDS flow using the SKY130 PDK. Physical-design optimization is still ongoing, with a current goal of achieving timing closure at 100 MHz.
-
-## Architecture
-
-* 32-bit RISC-V processor implementing a 31-instruction RV32I subset
-* Single-cycle datapath
-* Harvard-style instruction/data memory organization
-* 32 × 32-bit register file
-* Dedicated branch and jump control
-* SystemVerilog RTL
-
-## Implemented Functionality
-
-The current processor supports major RV32I instruction categories, including:
-
-* Register-register arithmetic and logic
-* Immediate arithmetic and logic
-* Word load and store (LW, SW)
-* Conditional branches
-* `JAL`
-* `JALR`
-* Upper-immediate instructions
-* Shift operations
-* Signed and unsigned comparisons
+The supplied program.hex and memory.hex are reference files; the RTL does not
+automatically load them. The tests initialize through the programming pins.
+These runtime writes keep both arrays writable in the ASIC design rather than
+relying on an initial block to preload hardware.
 
 ## Verification
 
-The processor has been tested using custom SystemVerilog testbenches and RISC-V programs.
+From this directory:
 
-Testing has included:
+```bash
+bash tests/run_cpu_memory_test.sh
+bash tests/run_pipeline_bypass_test.sh
+bash tests/run_memory_smoke_test.sh
+```
 
-* Arithmetic and logical operations
-* Register writes
-* Immediate generation
-* Branch behavior
-* Jump behavior
-* Load/store behavior
-* Program-counter updates
-* Multi-instruction execution
+## OpenLane
 
-Custom programs such as Fibonacci, factorial, and bubble sort have been used as functional workloads.
+```bash
+openlane config.json
+```
 
-The design has not yet undergone exhaustive formal verification or full official RISC-V compliance testing.
-
-## Physical Design
-
-The RTL has been taken through the OpenLane ASIC flow using the SKY130 PDK, including:
-
-* Synthesis
-* Floorplanning
-* Placement
-* Clock tree synthesis
-* Routing
-* Static timing analysis
-* GDS generation
-
-Tools used include Yosys, OpenROAD, KLayout, and OpenLane.
-
-## Current Status
-
-The RTL processor is functional for the currently implemented instruction set, and the OpenLane flow has successfully reached GDS generation.
-
-The physical design is still being optimized.
-
-Current physical-design goal:
-
-**100 MHz target frequency (10 ns clock period)**
-
-The design does **not yet meet timing at 100 MHz**, and setup-timing violations remain across some process corners.
-
-Current work includes:
-
-* Refining SDC constraints
-* Analyzing critical timing paths
-* Improving synthesis and physical-design settings
-* Reducing timing violations
-* Expanding verification coverage
-
-## Known Limitations
-
-* 100 MHz timing closure has not yet been achieved
-* The processor currently implements 31 RV32I base instructions rather than the full base ISA
-* Byte and halfword memory operations are not implemented
-* ECALL and EBREAK are not implemented
-* Full RV32I compliance testing has not yet been completed
-* Formal verification has not yet been performed
-* RV32M multiply/divide instructions are not implemented
-* The design is single-cycle and does not include pipelining
-* No cache hierarchy or virtual-memory system is implemented
-
-## Future Work
-
-Possible future improvements include:
-
-* Achieving timing closure at 100 MHz
-* Adding remaining RV32I base instructions
-* More comprehensive automated verification
-* SystemVerilog Assertions
-* Cocotb or UVM-based verification
-* Official RISC-V architectural testing
-* Five-stage pipelining
-* Forwarding and hazard detection
-* RV32M support
-* Cache implementation
+The target is 100 MHz (10 ns). Standard OpenLane PDN and Magic settings are
+used. There are no SRAM macro files, macro hooks, custom PDN script, custom
+Magic startup file, or inherited run results. Memory arrays will be implemented
+by synthesis using standard cells. The existing 1600 x 1100 um die and timing
+optimization settings are retained for comparison. Physical timing/DRC/LVS for
+this copy have not been run.

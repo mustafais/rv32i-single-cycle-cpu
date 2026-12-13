@@ -1,198 +1,228 @@
 module CPU(
-    input  logic        clk,
-    input  logic        reset,
-
-    // External instruction-memory interface
+    input logic clk,
+    input logic reset,
     output logic [31:0] imem_addr,
-    input  logic [31:0] instruction,
-
-    // External data-memory interface
+    input logic mem_prog_we,
+    input logic mem_prog_data_select,
+    input logic [5:0] mem_prog_addr,
+    input logic [31:0] mem_prog_data,
     output logic [31:0] dmem_addr,
     output logic [31:0] dmem_write_data,
-    output logic        dmem_write_en,
-    output logic        dmem_read_en,
-    input  logic [31:0] dmem_read_data,
-
-    // Optional debug output
+    output logic dmem_write_en,
+    output logic dmem_read_en,
     output logic [31:0] imem_value
 );
 
-// PC
-logic [31:0] pc_value, next_pc, load_val;
-logic        PCSrc;
+// IF/ID explicitly stores the instruction alongside its PC and valid bit.
+// Instruction-array reads are combinational; a stall holds this register.
+logic [31:0] pc_value, instruction, ifid_pc, fetched_instruction;
+logic ifid_valid;
 
-// Instruction fields
-logic [6:0]  opcode;
-logic [4:0]  rs1_addr, rs2_addr, rd_addr;
-logic [2:0]  funct3;
-logic [6:0]  funct7;
-logic [3:0]  funct;
+typedef struct packed {
+    logic valid;
+    logic [31:0] pc, operand1, operand2, immediate;
+    logic [4:0] rs1, rs2, rd;
+    logic [2:0] funct3;
+    logic [3:0] alu_op;
+    logic alu_src, alu_src_a, lui;
+    logic reg_write, mem_read, mem_write, mem_to_reg;
+    logic branch, jump, jalr;
+} idex_t;
+typedef struct packed {
+    logic valid;
+    logic [31:0] result, store_data;
+    logic [4:0] rd;
+    logic reg_write, mem_read, mem_write, mem_to_reg;
+} exmem_t;
+typedef struct packed {
+    logic valid;
+    logic [31:0] result, load_data;
+    logic [4:0] rd;
+    logic reg_write, mem_to_reg;
+} memwb_t;
+idex_t idex;
+exmem_t exmem;
+memwb_t memwb;
 
-// Control signals
-logic        ALU_src, ALU_srcA, Mem_to_Reg, Reg_Write;
-logic        Mem_Read, Mem_Write, Branch, Jump, jalr;
-logic [1:0]  ALU_op_src;
-logic [2:0]  imm_src;
+// ID: decode the instruction and read its source operands.
+wire [6:0] opcode = instruction[6:0];
+wire [4:0] rs1_addr = instruction[19:15];
+wire [4:0] rs2_addr = instruction[24:20];
+wire [4:0] rd_addr = instruction[11:7];
+logic ALU_src, ALU_srcA, Mem_to_Reg, Reg_Write;
+logic Mem_Read, Mem_Write, Branch, Jump, jalr;
+logic [1:0] ALU_op_src;
+logic [2:0] imm_src;
+logic [3:0] decoded_alu_op;
+logic [31:0] imm_out, rd1, rd2;
+logic uses_rs1, uses_rs2, load_stall;
+logic [31:0] write_data, ReadData;
+logic register_write_en;
 
-// Datapath
-logic [31:0] imm_out;
-logic [31:0] rd1, rd2;
-logic [31:0] alu_op2, op_field1;
-logic [3:0]  ALU_op;
-logic [31:0] ALU_result;
-logic        out_zero, negative, overflow, carry;
-logic [31:0] ReadData;
-logic [31:0] RegData;
-logic [31:0] write_data;
-logic [31:0] shift_add_out;
-
-
-// External memory connections
-assign imem_addr       = pc_value;
-
-assign dmem_addr       = ALU_result;
-assign dmem_write_data = rd2;
-assign dmem_write_en   = Mem_Write;
-assign dmem_read_en    = Mem_Read;
-
-assign ReadData = dmem_read_data;
-
-
-// Instruction field slicing
-assign opcode   = instruction[6:0];
-assign rd_addr  = instruction[11:7];
-assign funct3   = instruction[14:12];
-assign rs1_addr = instruction[19:15];
-assign rs2_addr = instruction[24:20];
-assign funct7   = instruction[31:25];
-assign funct    = {funct7[5], funct3};
-
-
-// PC
-PC_top PC_1(
-    .clk(clk),
-    .reset(reset),
-    .PCSrc(PCSrc),
-    .load_val(load_val),
-    .pc_value(pc_value),
-    .next_pc(next_pc)
-);
-
-
-// Control unit
 control_unit control_unit_1 (
-    .opcode(opcode),
-    .ALU_src(ALU_src),
-    .ALU_srcA(ALU_srcA),
-    .Mem_to_Reg(Mem_to_Reg),
-    .Reg_Write(Reg_Write),
-    .Mem_Read(Mem_Read),
-    .Mem_Write(Mem_Write),
-    .Branch(Branch),
-    .ALU_op_src(ALU_op_src),
-    .imm_src(imm_src),
-    .Jump(Jump),
-    .jalr(jalr)
+    .opcode(opcode), .ALU_src(ALU_src), .ALU_srcA(ALU_srcA),
+    .Mem_to_Reg(Mem_to_Reg), .Reg_Write(Reg_Write),
+    .Mem_Read(Mem_Read), .Mem_Write(Mem_Write), .Branch(Branch),
+    .ALU_op_src(ALU_op_src), .imm_src(imm_src), .Jump(Jump), .jalr(jalr)
 );
-
-
-// Immediate generator
-imed imed_1(
-    .imed_in(instruction),
-    .imm_src(imm_src),
-    .imed_out(imm_out)
-);
-
-
-// Register file
-Register register_1 (
-    .clk(clk),
-    .rs1(rs1_addr),
-    .rs2(rs2_addr),
-    .rd(rd_addr),
-    .write_data(write_data),
-    .reg_write(Reg_Write),
-    .rd1(rd1),
-    .rd2(rd2)
-);
-
-
-// ALU control
+imed imed_1(.imed_in(instruction), .imm_src(imm_src), .imed_out(imm_out));
 ALU_control_unit ALU_control_unit_1(
-    .ALU_op_src(ALU_op_src),
-    .funct(funct),
-    .ALU_op(ALU_op)
+    .ALU_op_src(ALU_op_src), .funct({instruction[30], instruction[14:12]}),
+    .ALU_op(decoded_alu_op)
+);
+Register register_1 (
+    .clk(clk), .rs1(rs1_addr), .rs2(rs2_addr), .rd(memwb.rd),
+    .write_data(write_data), .reg_write(register_write_en), .rd1(rd1), .rd2(rd2)
 );
 
+always_comb begin
+    uses_rs1 = 1'b0;
+    uses_rs2 = 1'b0;
+    case (opcode)
+        7'b0110011, 7'b0100011, 7'b1100011: begin
+            uses_rs1 = 1'b1;
+            uses_rs2 = 1'b1;
+        end
+        7'b0010011, 7'b0000011, 7'b1100111: uses_rs1 = 1'b1;
+        default: begin end
+    endcase
+end
+assign load_stall = ifid_valid && idex.valid && idex.mem_read &&
+                    idex.rd != 0 &&
+                    ((uses_rs1 && rs1_addr == idex.rd) ||
+                     (uses_rs2 && rs2_addr == idex.rd));
 
-// ALU operand muxes
-assign alu_op2 = ALU_src ? imm_out : rd2;
-
-ALU_op1_mux ALU_op1_mux_1(
-    .rd1(rd1),
-    .pc_value(pc_value),
-    .ALU_srcA(ALU_srcA),
-    .op_field1(op_field1)
+// EX: bypass muxes feed ALU operands, branch comparisons, and store data.
+// Select 0 = ID/EX operand, 1 = MEM/WB, 2 = EX/MEM (newest wins).
+logic [1:0] forward_a, forward_b;
+logic [31:0] ex_rs1, ex_rs2, alu_operand1, alu_operand2;
+logic [31:0] ALU_result, ex_result, redirect_pc;
+logic out_zero, negative, overflow, carry, branch_taken, redirect;
+always_comb begin
+    forward_a = 0;
+    forward_b = 0;
+    if (memwb.valid && memwb.reg_write && memwb.rd != 0) begin
+        if (memwb.rd == idex.rs1) forward_a = 1;
+        if (memwb.rd == idex.rs2) forward_b = 1;
+    end
+    // A load's EX/MEM result is an address, not its returned data.
+    if (exmem.valid && exmem.reg_write && !exmem.mem_to_reg && exmem.rd != 0) begin
+        if (exmem.rd == idex.rs1) forward_a = 2;
+        if (exmem.rd == idex.rs2) forward_b = 2;
+    end
+    case (forward_a)
+        2: ex_rs1 = exmem.result;
+        1: ex_rs1 = write_data;
+        default: ex_rs1 = idex.operand1;
+    endcase
+    case (forward_b)
+        2: ex_rs2 = exmem.result;
+        1: ex_rs2 = write_data;
+        default: ex_rs2 = idex.operand2;
+    endcase
+end
+assign alu_operand1 = idex.lui ? 32'd0 : (idex.alu_src_a ? idex.pc : ex_rs1);
+assign alu_operand2 = idex.alu_src ? idex.immediate : ex_rs2;
+ALU ALU_1 (
+    .op_field1(alu_operand1), .op_field2(alu_operand2), .ALU_op(idex.alu_op),
+    .ALU_result(ALU_result), .out_zero(out_zero), .negative(negative),
+    .overflow(overflow), .carry(carry)
 );
-
-
-// ALU
-ALU ALU_1(
-    .op_field1(op_field1),
-    .op_field2(alu_op2),
-    .ALU_op(ALU_op),
-    .ALU_result(ALU_result),
-    .out_zero(out_zero),
-    .negative(negative),
-    .overflow(overflow),
-    .carry(carry)
+PC_src PC_src_1 (
+    .rd1(ex_rs1), .rd2(ex_rs2), .funct3(idex.funct3),
+    .Branch(idex.branch), .Jump(idex.jump), .PCSrc(branch_taken)
 );
+assign redirect = idex.valid && branch_taken;
+assign redirect_pc = idex.jalr ? {ALU_result[31:1], 1'b0} : idex.pc + idex.immediate;
+assign ex_result = idex.jump ? idex.pc + 32'd4 : ALU_result;
 
-
-// Branch / jump target
-Shift_add Shift_add_1(
-    .adder_in(pc_value),
-    .branch_in(imm_out),
-    .shift_add_out(shift_add_out)
-);
-
-jalr_mux jalr_mux_1(
-    .shift_add_out(shift_add_out),
-    .ALU_result(ALU_result),
-    .jalr(jalr),
-    .load_val(load_val)
-);
-
-
-// Direct branch comparison
-PC_src PC_src_1(
-    .rd1(rd1),
-    .rd2(rd2),
-    .funct3(funct3),
-    .Branch(Branch),
-    .Jump(Jump),
-    .PCSrc(PCSrc)
-);
-
-
-// Memory / ALU writeback selection
-Mem_Mux Mem_Mux_1(
-    .MemData(ReadData),
-    .ALU_data(ALU_result),
-    .MemtoReg(Mem_to_Reg),
-    .RegData(RegData)
-);
-
-
-// Jump writeback selection
-jump_mux jump_mux_1(
-    .RegData(RegData),
-    .next_pc(next_pc),
-    .jump(Jump),
-    .write_data(write_data)
-);
-
-
+// MEM: declared memory reads are combinational. MEM/WB captures load data
+// at the edge along with the matching destination and control signals.
+assign imem_addr = pc_value;
 assign imem_value = instruction;
+assign dmem_addr = exmem.result;
+assign dmem_write_data = exmem.store_data;
+assign dmem_write_en = !reset && exmem.valid && exmem.mem_write;
+assign dmem_read_en = !reset && exmem.valid && exmem.mem_read;
+imem imem_1 (
+    .clk(clk), .addr(pc_value),
+    .prog_we(reset && mem_prog_we && !mem_prog_data_select),
+    .prog_addr(mem_prog_addr), .prog_data(mem_prog_data),
+    .instruction(fetched_instruction)
+);
+MEM dmem_1 (
+    .clk(clk), .reset(reset), .addr(exmem.result),
+    .WriteData(exmem.store_data), .MemWrite(dmem_write_en), .MemRead(dmem_read_en),
+    .prog_we(mem_prog_we && mem_prog_data_select),
+    .prog_addr(mem_prog_addr), .prog_data(mem_prog_data), .ReadData(ReadData)
+);
 
+// WB: use the explicit MEM/WB load-data register.
+assign write_data = memwb.mem_to_reg ? memwb.load_data : memwb.result;
+assign register_write_en = !reset && memwb.valid && memwb.reg_write;
+
+always_ff @(posedge clk or posedge reset) begin
+    if (reset) begin
+        pc_value <= 0;
+        instruction <= 0;
+        ifid_pc <= 0;
+        ifid_valid <= 0;
+        idex <= '0;
+        exmem <= '0;
+        memwb <= '0;
+    end else begin
+        memwb.valid <= exmem.valid;
+        memwb.result <= exmem.result;
+        memwb.load_data <= ReadData;
+        memwb.rd <= exmem.rd;
+        memwb.reg_write <= exmem.reg_write;
+        memwb.mem_to_reg <= exmem.mem_to_reg;
+
+        exmem.valid <= idex.valid;
+        exmem.result <= ex_result;
+        exmem.store_data <= ex_rs2;
+        exmem.rd <= idex.rd;
+        exmem.reg_write <= idex.reg_write;
+        exmem.mem_read <= idex.mem_read;
+        exmem.mem_write <= idex.mem_write;
+        exmem.mem_to_reg <= idex.mem_to_reg;
+
+        if (redirect) begin
+            pc_value <= redirect_pc;
+            ifid_valid <= 0;
+            idex <= '0;
+        end else if (load_stall) begin
+            // Hold IF/ID and fetch PC; older instructions keep advancing.
+            idex <= '0;
+        end else begin
+            pc_value <= pc_value + 32'd4;
+            ifid_pc <= pc_value;
+            instruction <= fetched_instruction;
+            ifid_valid <= 1;
+            idex.valid <= ifid_valid;
+            idex.pc <= ifid_pc;
+            // WB and ID share an edge: bypass the register-file write here too.
+            idex.operand1 <= (register_write_en && memwb.rd != 0 && memwb.rd == rs1_addr)
+                             ? write_data : rd1;
+            idex.operand2 <= (register_write_en && memwb.rd != 0 && memwb.rd == rs2_addr)
+                             ? write_data : rd2;
+            idex.immediate <= imm_out;
+            idex.rs1 <= rs1_addr;
+            idex.rs2 <= rs2_addr;
+            idex.rd <= rd_addr;
+            idex.funct3 <= instruction[14:12];
+            idex.alu_op <= decoded_alu_op;
+            idex.alu_src <= ALU_src;
+            idex.alu_src_a <= ALU_srcA;
+            idex.lui <= opcode == 7'b0110111;
+            idex.reg_write <= Reg_Write;
+            idex.mem_read <= Mem_Read;
+            idex.mem_write <= Mem_Write;
+            idex.mem_to_reg <= Mem_to_Reg;
+            idex.branch <= Branch;
+            idex.jump <= Jump;
+            idex.jalr <= jalr;
+        end
+    end
+end
 endmodule
