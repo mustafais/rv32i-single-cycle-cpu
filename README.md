@@ -1,6 +1,6 @@
-# RV32I Single-Cycle RISC-V CPU
+# RV32I RISC-V CPU with SRAM
 
-A 32-bit single-cycle RISC-V processor implemented in SystemVerilog with separate instruction and data memories.
+A 32-bit multicycle RISC-V processor implemented in SystemVerilog with separate instruction and data memories.
 
 The project was built to explore CPU architecture, RTL design, functional verification, and the ASIC physical-design flow. The processor currently implements 31 RV32I base instructions, covering integer arithmetic and logic, immediate operations, conditional branches, jumps, upper-immediate operations, and word-level memory access with LW and SW.
 
@@ -9,11 +9,50 @@ The RTL has also been taken through the OpenLane RTL-to-GDS flow using the SKY13
 ## Architecture
 
 * 32-bit RISC-V processor implementing a 31-instruction RV32I subset
-* Single-cycle datapath
+* Multicycle control around the existing datapath: two cycles per instruction, three for loads
 * Harvard-style instruction/data memory organization
 * 32 × 32-bit register file
 * Dedicated branch and jump control
 * SystemVerilog RTL
+
+## Internal SRAM integration
+
+`src/CPU_top.sv` instantiates two `sram22_64x32m4w8` macros directly:
+`imem_sram` and `dmem_sram`, each 64 × 32 bits (256 bytes). The old
+`imem` and `MEM` array modules are no longer used by this top level.
+Synchronous reads require FETCH and EXECUTE states, plus LOAD_COMPLETE for
+loads. The PC and register writeback advance only when an instruction completes.
+Stores occur once in EXECUTE. Only word loads/stores are supported.
+
+The former `instruction` input is now internal. The existing `imem_addr`,
+`imem_value`, and `dmem_*` outputs are debug signals; data enables pulse only
+when an access occurs. Update any parent module/testbench to use the new pins.
+
+To initialize memory, hold `reset=1` and supply these inputs before each rising
+clock edge:
+
+| Input | Meaning |
+| --- | --- |
+| `mem_prog_we` | Write one full word when high |
+| `mem_prog_data_select` | 0 selects instruction SRAM; 1 selects data SRAM |
+| `mem_prog_addr[5:0]` | Word index, 0 through 63 |
+| `mem_prog_data[31:0]` | Word to write |
+
+After loading, set `mem_prog_we=0` and release reset away from the active
+clock edge. Execution starts at byte address zero. Programming requests are
+ignored during execution. Reset holds the CPU but preserves SRAM contents;
+SRAM starts uninitialized and does not automatically load `program.hex` or
+`memory.hex`. A board-level loader must supply required words through these
+pins. SRAM address bits are `[7:2]`; higher addresses alias into the 256-byte
+memory and low bits are ignored. There are no alignment or bounds traps.
+
+Run the self-checking integration simulation with `bash tests/run_sram_test.sh`
+(requires Python 3 and Icarus Verilog). It compiles the RTL source list from
+`config.json` with the supplied behavioral SRAM model. For ASIC implementation,
+the macro views remain in `MACROS`; do not synthesize the behavioral model.
+The configuration reserves a 1100 × 800 µm die for the two macros. Placement,
+power connectivity, routing, and timing must be revalidated in OpenLane; prior
+physical-design results describe the earlier design.
 
 ## Implemented Functionality
 
@@ -91,7 +130,7 @@ Current work includes:
 * Full RV32I compliance testing has not yet been completed
 * Formal verification has not yet been performed
 * RV32M multiply/divide instructions are not implemented
-* The design is single-cycle and does not include pipelining
+* The design is multicycle and does not include pipelining
 * No cache hierarchy or virtual-memory system is implemented
 
 ## Future Work

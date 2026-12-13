@@ -20,31 +20,10 @@ set_false_path -from [get_ports reset]
 
 
 # ============================================================
-# INSTRUCTION MEMORY INTERFACE
-# ============================================================
-# instruction[] represents data returned by instruction memory.
-#
-# Assume instruction data is available no later than 1.0 ns
-# after the active clock edge.
-#
-# Once you select an SRAM/memory macro, replace 1.0 with the
-# actual memory access / clock-to-output timing.
-
-set_input_delay -clock clk -max 1.000 [get_ports {instruction[*]}]
-set_input_delay -clock clk -min 0.000 [get_ports {instruction[*]}]
-
-
-# ============================================================
-# DATA MEMORY READ INTERFACE
-# ============================================================
-# dmem_read_data[] represents data returned by data memory.
-#
-# Same provisional assumption: memory data arrives within
-# 1.0 ns of the active clock edge.
-
-set_input_delay -clock clk -max 1.000 [get_ports {dmem_read_data[*]}]
-set_input_delay -clock clk -min 0.000 [get_ports {dmem_read_data[*]}]
-
+# SRAM PROGRAMMING INTERFACE
+# Board-level programming inputs, sampled on clk while reset is asserted.
+set_input_delay -clock clk -max 1.000 [get_ports {mem_prog_we mem_prog_data_select mem_prog_addr[*] mem_prog_data[*]}]
+set_input_delay -clock clk -min 0.000 [get_ports {mem_prog_we mem_prog_data_select mem_prog_addr[*] mem_prog_data[*]}]
 
 # ============================================================
 # INSTRUCTION MEMORY ADDRESS OUTPUT
@@ -78,7 +57,7 @@ set_output_delay -clock clk -min 0.000 [get_ports dmem_read_en]
 # ============================================================
 # DEBUG OUTPUT
 # ============================================================
-# imem_value is only a debug mirror of instruction.
+# imem_value is a debug mirror of the internal SRAM instruction output.
 # It is not part of the intended CPU timing interface.
 
 set_false_path -to [get_ports {imem_value[*]}]

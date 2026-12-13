@@ -7,9 +7,7 @@
     "dir::src/CONTROL_UNIT/ALU_control_unit.sv",
     "dir::src/CONTROL_UNIT/control_unit.sv",
     "dir::src/IMED/IMED.sv",
-    
     "dir::src/MEMORY/JUMP_MUX.sv",
-    
     "dir::src/MEMORY/MEMORY_MUX.sv",
     "dir::src/PC/add4.sv",
     "dir::src/PC/jalr_mux.sv",
@@ -23,9 +21,78 @@
   "CLOCK_PORT": "clk",
   "CLOCK_PERIOD": 10.0,
   "FP_CORE_UTIL": 40,
-  "PL_TARGET_DENSITY": 0.45,
-  "PDK": "sky130A" ,
-
+  "PDK": "sky130A",
   "PNR_SDC_FILE": "dir::constraints/CPU.sdc",
-"SIGNOFF_SDC_FILE": "dir::constraints/CPU.sdc"
+  "SIGNOFF_SDC_FILE": "dir::constraints/CPU.sdc",
+  "STA_MACRO_PRIORITIZE_NL": false,
+  "MACROS": {
+    "sram22_64x32m4w8": {
+      "instances": {
+        "dmem_sram": {
+          "location": [
+            830.0,
+            860.0
+          ],
+          "orientation": "N"
+        },
+        "imem_sram": {
+          "location": [
+            410.0,
+            860.0
+          ],
+          "orientation": "N"
+        }
+      },
+      "gds": [
+        "dir::macros/dmem/sram22_64x32m4w8_prbound.gds.gz"
+      ],
+      "lef": [
+        "dir::macros/dmem/sram22_64x32m4w8.lef"
+      ],
+      "vh": [
+        "dir::macros/dmem/sram22_64x32m4w8.vh"
+      ],
+      "lib": {
+        "*_tt_025C_1v80": [
+          "dir::macros/dmem/sram22_64x32m4w8_tt_025C_1v80.lib"
+        ],
+        "*_ff_n40C_1v95": [
+          "dir::macros/dmem/sram22_64x32m4w8_ff_n40C_1v95.lib"
+        ],
+        "*_ss_100C_1v60": [
+          "dir::macros/dmem/sram22_64x32m4w8_ss_100C_1v60.lib"
+        ]
+      },
+      "spice": [
+        "dir::macros/dmem/sram22_64x32m4w8.spice"
+      ]
+    }
+  },
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [
+    0,
+    0,
+    1600,
+    1100
+  ],
+  "SYNTH_STRATEGY": "DELAY 0",
+  "PL_TIME_DRIVEN": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+  "FP_MACRO_HORIZONTAL_HALO": 10,
+  "FP_MACRO_VERTICAL_HALO": 10,
+  "PDN_CONNECT_MACROS_TO_GRID": true,
+  "PDN_MACRO_CONNECTIONS": [
+    "imem_sram VPWR VGND vdd vss",
+    "dmem_sram VPWR VGND vdd vss"
+  ],
+  "PL_TARGET_DENSITY_PCT": 45,
+  "VDD_NETS": [
+    "VPWR"
+  ],
+  "GND_NETS": [
+    "VGND"
+  ],
+  "FP_PDN_CFG": "dir::constraints/pdn.tcl",
+  "MAGICRC": "dir::constraints/sram.magicrc",
+  "MAGIC_MACRO_STD_CELL_SOURCE": "macro"
 }
