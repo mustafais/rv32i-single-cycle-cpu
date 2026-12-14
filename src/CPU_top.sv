@@ -189,10 +189,12 @@ always_ff @(posedge clk) begin
         if (redirect) begin
             pc_value <= redirect_pc;
             ifid_valid <= 0;
-            idex <= '0;
+            // Flush by invalidating the stage; payload fields are don't-care.
+            idex.valid <= 0;
         end else if (load_stall) begin
             // Hold IF/ID and fetch PC; older instructions keep advancing.
-            idex <= '0;
+            // Insert a bubble without clearing the unused payload fields.
+            idex.valid <= 0;
         end else begin
             pc_value <= pc_value + 32'd4;
             ifid_pc <= pc_value;

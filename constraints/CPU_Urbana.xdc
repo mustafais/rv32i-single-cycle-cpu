@@ -48,3 +48,11 @@ set_property -dict {PACKAGE_PIN C18 IOSTANDARD LVCMOS33} [get_ports {LED[12]}]
 set_property -dict {PACKAGE_PIN D18 IOSTANDARD LVCMOS33} [get_ports {LED[13]}]
 set_property -dict {PACKAGE_PIN E18 IOSTANDARD LVCMOS33} [get_ports {LED[14]}]
 set_property -dict {PACKAGE_PIN G17 IOSTANDARD LVCMOS33} [get_ports {LED[15]}]
+
+# LEDs have no external synchronous timing requirements.
+set_false_path -to [get_ports {LED[*]}]
+
+# Buttons and switches are asynchronous human-interface inputs; no external
+# synchronous timing relationship is specified for them. Keep the clock timed.
+set_false_path -from [get_ports {BTN[*]}]
+set_false_path -from [get_ports {SW[*]}]
