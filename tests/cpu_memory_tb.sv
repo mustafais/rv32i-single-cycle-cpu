@@ -71,7 +71,7 @@ module cpu_memory_tb;
                     expected_memory[dmem_addr[7:2]] = expected_data[accesses];
                 end else begin
                     #1;
-                    check_word("array memory load result", dut.memwb.load_data, expected_data[accesses]);
+                    check_word("array memory load result", dut.write_data, expected_data[accesses]);
                     if (!dut.memwb.valid || !dut.memwb.mem_to_reg)
                         $fatal(1, "Load data not paired with MEM/WB controls");
                 end

@@ -1,4 +1,3 @@
-// Declared data array: asynchronous read, synchronous store/programming write.
 module MEM (
     input logic clk,
     input logic reset,
@@ -11,10 +10,12 @@ module MEM (
     input logic [31:0] prog_data,
     output logic [31:0] ReadData
 );
-    logic [31:0] memory [0:63];
-    assign ReadData = memory[addr[7:2]];
+    (* ram_style = "block" *) logic [31:0] memory [0:63];
+    wire [5:0] word_addr = reset ? prog_addr : addr[7:2];
     always_ff @(posedge clk) begin
-        if (reset && prog_we) memory[prog_addr] <= prog_data;
-        else if (!reset && MemWrite) memory[addr[7:2]] <= WriteData;
+        if (reset ? prog_we : MemWrite)
+            memory[word_addr] <= reset ? prog_data : WriteData;
+        else if (!reset && MemRead)
+            ReadData <= memory[word_addr];
     end
 endmodule

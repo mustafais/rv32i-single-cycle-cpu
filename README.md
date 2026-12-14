@@ -1,10 +1,10 @@
-# Pipelined RV32I CPU with declared memories
+# Pipelined RV32I CPU with FPGA block RAM
 
-Separate copy of CPU_RV32I using 64 x 32-bit SystemVerilog arrays for both
-instruction and data memory. Reads are combinational; writes occur on clk's
-rising edge. IF/ID explicitly registers instructions and MEM/WB registers load
-data. The five stages, forwarding muxes, load-use stall, and EX branch/jump
-flush are retained.
+Instruction and data memory are separate 64 × 32-bit synchronous RAMs with
+the Xilinx `ram_style = "block"` inference attribute. The instruction RAM output
+is the IF/ID instruction register; fetch stalls hold it and redirects invalidate
+it. The data RAM output supplies MEM/WB load data directly, retaining the
+five-stage pipeline and its single-cycle load-use stall.
 
 The CPU ports are unchanged. Hold reset high and use mem_prog_we,
 mem_prog_data_select (0 instruction / 1 data), mem_prog_addr[5:0], and
@@ -14,8 +14,8 @@ alias and low bits are ignored. Only LW/SW are supported.
 
 The supplied program.hex and memory.hex are reference files; the RTL does not
 automatically load them. The tests initialize through the programming pins.
-These runtime writes keep both arrays writable in the ASIC design rather than
-relying on an initial block to preload hardware.
+On the FPGA, drive the programming pins synchronously to the CPU clock before
+starting execution.
 
 ## Verification
 
@@ -27,7 +27,7 @@ bash tests/run_pipeline_bypass_test.sh
 bash tests/run_memory_smoke_test.sh
 ```
 
-## OpenLane
+## OpenLane (ASIC flow, not FPGA implementation)
 
 ```bash
 openlane config.json

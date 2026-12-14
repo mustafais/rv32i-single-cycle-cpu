@@ -13,8 +13,7 @@ module CPU(
     output logic [31:0] imem_value
 );
 
-// IF/ID explicitly stores the instruction alongside its PC and valid bit.
-// Instruction-array reads are combinational; a stall holds this register.
+// The instruction RAM output register is the instruction half of IF/ID.
 logic [31:0] pc_value, instruction, ifid_pc, fetched_instruction;
 logic ifid_valid;
 
@@ -36,7 +35,7 @@ typedef struct packed {
 } exmem_t;
 typedef struct packed {
     logic valid;
-    logic [31:0] result, load_data;
+    logic [31:0] result;
     logic [4:0] rd;
     logic reg_write, mem_to_reg;
 } memwb_t;
@@ -136,16 +135,16 @@ assign redirect = idex.valid && branch_taken;
 assign redirect_pc = idex.jalr ? {ALU_result[31:1], 1'b0} : idex.pc + idex.immediate;
 assign ex_result = idex.jump ? idex.pc + 32'd4 : ALU_result;
 
-// MEM: declared memory reads are combinational. MEM/WB captures load data
-// at the edge along with the matching destination and control signals.
+// Both BRAM outputs advance on the same edge as their pipeline metadata.
 assign imem_addr = pc_value;
+assign instruction = ifid_valid ? fetched_instruction : 32'd0;
 assign imem_value = instruction;
 assign dmem_addr = exmem.result;
 assign dmem_write_data = exmem.store_data;
 assign dmem_write_en = !reset && exmem.valid && exmem.mem_write;
 assign dmem_read_en = !reset && exmem.valid && exmem.mem_read;
 imem imem_1 (
-    .clk(clk), .addr(pc_value),
+    .clk(clk), .addr(pc_value), .fetch_en(!reset && !load_stall && !redirect),
     .prog_we(reset && mem_prog_we && !mem_prog_data_select),
     .prog_addr(mem_prog_addr), .prog_data(mem_prog_data),
     .instruction(fetched_instruction)
@@ -157,14 +156,15 @@ MEM dmem_1 (
     .prog_addr(mem_prog_addr), .prog_data(mem_prog_data), .ReadData(ReadData)
 );
 
-// WB: use the explicit MEM/WB load-data register.
-assign write_data = memwb.mem_to_reg ? memwb.load_data : memwb.result;
+// The data RAM output register supplies the WB load value directly.
+assign write_data = memwb.mem_to_reg ? ReadData : memwb.result;
 assign register_write_en = !reset && memwb.valid && memwb.reg_write;
 
-always_ff @(posedge clk or posedge reset) begin
+// Pipeline state resets synchronously so values driving BRAM address/control
+// pins do not use asynchronously reset registers.
+always_ff @(posedge clk) begin
     if (reset) begin
         pc_value <= 0;
-        instruction <= 0;
         ifid_pc <= 0;
         ifid_valid <= 0;
         idex <= '0;
@@ -173,7 +173,6 @@ always_ff @(posedge clk or posedge reset) begin
     end else begin
         memwb.valid <= exmem.valid;
         memwb.result <= exmem.result;
-        memwb.load_data <= ReadData;
         memwb.rd <= exmem.rd;
         memwb.reg_write <= exmem.reg_write;
         memwb.mem_to_reg <= exmem.mem_to_reg;
@@ -197,7 +196,6 @@ always_ff @(posedge clk or posedge reset) begin
         end else begin
             pc_value <= pc_value + 32'd4;
             ifid_pc <= pc_value;
-            instruction <= fetched_instruction;
             ifid_valid <= 1;
             idex.valid <= ifid_valid;
             idex.pc <= ifid_pc;
