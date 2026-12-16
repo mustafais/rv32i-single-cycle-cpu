@@ -49,6 +49,12 @@ set_property -dict {PACKAGE_PIN D18 IOSTANDARD LVCMOS33} [get_ports {LED[13]}]
 set_property -dict {PACKAGE_PIN E18 IOSTANDARD LVCMOS33} [get_ports {LED[14]}]
 set_property -dict {PACKAGE_PIN G17 IOSTANDARD LVCMOS33} [get_ports {LED[15]}]
 
+# UART pins. The board labels are from the USB bridge's perspective:
+# USB UART_TXD drives the FPGA receiver, and USB UART_RXD receives the FPGA
+# transmitter.
+set_property -dict {PACKAGE_PIN B16 IOSTANDARD LVCMOS33} [get_ports {UART_RX}]
+set_property -dict {PACKAGE_PIN A16 IOSTANDARD LVCMOS33} [get_ports {UART_TX}]
+
 # LEDs have no external synchronous timing requirements.
 set_false_path -to [get_ports {LED[*]}]
 
@@ -56,3 +62,4 @@ set_false_path -to [get_ports {LED[*]}]
 # synchronous timing relationship is specified for them. Keep the clock timed.
 set_false_path -from [get_ports {BTN[*]}]
 set_false_path -from [get_ports {SW[*]}]
+set_false_path -from [get_ports {UART_RX}]

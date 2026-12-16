@@ -25,6 +25,7 @@ From this directory:
 bash tests/run_cpu_memory_test.sh
 bash tests/run_pipeline_bypass_test.sh
 bash tests/run_memory_smoke_test.sh
+bash tests/run_uart_test.sh
 ```
 
 ## OpenLane (ASIC flow, not FPGA implementation)

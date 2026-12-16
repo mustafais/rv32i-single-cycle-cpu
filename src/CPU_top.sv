@@ -1,11 +1,19 @@
-module CPU(
+module CPU #(
+    parameter int IMEM_DEPTH = 4096,
+    parameter int DMEM_DEPTH = 4096,
+    parameter int IMEM_ADDR_WIDTH = (IMEM_DEPTH > 1) ? $clog2(IMEM_DEPTH) : 1,
+    parameter int DMEM_ADDR_WIDTH = (DMEM_DEPTH > 1) ? $clog2(DMEM_DEPTH) : 1,
+    parameter int PROG_ADDR_WIDTH = (IMEM_ADDR_WIDTH > DMEM_ADDR_WIDTH)
+                                    ? IMEM_ADDR_WIDTH : DMEM_ADDR_WIDTH
+) (
     input logic clk,
     input logic reset,
     output logic [31:0] imem_addr,
     input logic mem_prog_we,
     input logic mem_prog_data_select,
-    input logic [5:0] mem_prog_addr,
+    input logic [PROG_ADDR_WIDTH-1:0] mem_prog_addr,
     input logic [31:0] mem_prog_data,
+    input logic [31:0] dmem_read_data,
     output logic [31:0] dmem_addr,
     output logic [31:0] dmem_write_data,
     output logic dmem_write_en,
@@ -55,7 +63,7 @@ logic [2:0] imm_src;
 logic [3:0] decoded_alu_op;
 logic [31:0] imm_out, rd1, rd2;
 logic uses_rs1, uses_rs2, load_stall;
-logic [31:0] write_data, ReadData;
+logic [31:0] write_data;
 logic register_write_en;
 
 control_unit control_unit_1 (
@@ -143,21 +151,17 @@ assign dmem_addr = exmem.result;
 assign dmem_write_data = exmem.store_data;
 assign dmem_write_en = !reset && exmem.valid && exmem.mem_write;
 assign dmem_read_en = !reset && exmem.valid && exmem.mem_read;
-imem imem_1 (
+imem #(
+    .DEPTH(IMEM_DEPTH),
+    .ADDR_WIDTH(IMEM_ADDR_WIDTH)
+) imem_1 (
     .clk(clk), .addr(pc_value), .fetch_en(!reset && !load_stall && !redirect),
     .prog_we(reset && mem_prog_we && !mem_prog_data_select),
-    .prog_addr(mem_prog_addr), .prog_data(mem_prog_data),
+    .prog_addr(mem_prog_addr[IMEM_ADDR_WIDTH-1:0]), .prog_data(mem_prog_data),
     .instruction(fetched_instruction)
 );
-MEM dmem_1 (
-    .clk(clk), .reset(reset), .addr(exmem.result),
-    .WriteData(exmem.store_data), .MemWrite(dmem_write_en), .MemRead(dmem_read_en),
-    .prog_we(mem_prog_we && mem_prog_data_select),
-    .prog_addr(mem_prog_addr), .prog_data(mem_prog_data), .ReadData(ReadData)
-);
-
 // The data RAM output register supplies the WB load value directly.
-assign write_data = memwb.mem_to_reg ? ReadData : memwb.result;
+assign write_data = memwb.mem_to_reg ? dmem_read_data : memwb.result;
 assign register_write_en = !reset && memwb.valid && memwb.reg_write;
 
 // Pipeline state resets synchronously so values driving BRAM address/control

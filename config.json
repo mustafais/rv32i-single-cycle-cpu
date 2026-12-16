@@ -9,6 +9,11 @@
     "dir::src/IMED/IMED.sv",
     
     "dir::src/MEMORY/JUMP_MUX.sv",
+    "dir::src/MEMORY/memory_bus.sv",
+    "dir::src/MEMORY/mmio.sv",
+    "dir::src/MEMORY/uart_tx.sv",
+    "dir::src/MEMORY/uart_rx.sv",
+    "dir::src/MEMORY/uart_mmio.sv",
     
     "dir::src/MEMORY/MEMORY_MUX.sv",
     "dir::src/PC/add4.sv",

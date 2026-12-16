@@ -6,9 +6,14 @@ module memory_smoke_tb;
     logic mem_prog_we = 0, mem_prog_data_select = 0;
     logic [5:0] mem_prog_addr = 0;
     logic [31:0] mem_prog_data = 0;
-    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data;
+    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
-    CPU dut (.*);
+    logic [15:0] SW = 0;
+    wire [15:0] LED;
+    logic uart_rx = 1'b1;
+    wire uart_tx;
+    CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
+    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
     integer stores = 0, reads = 0;
 
     task program_word(input bit data_select, input integer addr, input logic [31:0] value);
@@ -61,7 +66,7 @@ module memory_smoke_tb;
             dut.register_1.regs[5] !== 32 || dut.register_1.regs[7] !== 44 ||
             dut.register_1.regs[8] !== 41 || dut.register_1.regs[9] !== 42)
             $fatal(1,"Register/writeback/branch mismatch");
-        if (dut.dmem_1.memory[0] !== 8 || dut.dmem_1.memory[63] !== 42)
+        if (dmem_bus.dmem.memory[0] !== 8 || dmem_bus.dmem.memory[63] !== 42)
             $fatal(1,"Data array memory mismatch");
         if (stores != 2 || reads != 2) $fatal(1,"Repeated/missing array memory accesses");
         // Programming requests outside reset must not overwrite array memory.
@@ -77,7 +82,7 @@ module memory_smoke_tb;
         repeat (2) @(negedge clk);
         if (imem_addr !== 0 || dmem_write_en || dmem_read_en)
             $fatal(1,"Reset failed");
-        if (dut.dmem_1.memory[63] !== 42) $fatal(1,"Reset cleared array memory");
+        if (dmem_bus.dmem.memory[63] !== 42) $fatal(1,"Reset cleared array memory");
         $display("PASS: array memory fetch, loads/stores, dependencies, branches, jumps, programming and reset");
         $finish;
     end

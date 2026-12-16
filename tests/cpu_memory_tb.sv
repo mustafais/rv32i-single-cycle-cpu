@@ -8,9 +8,14 @@ module cpu_memory_tb;
     logic mem_prog_we = 0, mem_prog_data_select = 0;
     logic [5:0] mem_prog_addr = 0;
     logic [31:0] mem_prog_data = 0;
-    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data;
+    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
-    CPU dut (.*);
+    logic [15:0] SW = 0;
+    wire [15:0] LED;
+    logic uart_rx = 1'b1;
+    wire uart_tx;
+    CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
+    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
 
     logic [31:0] program_words [0:63];
     logic [31:0] expected_memory [0:63];
@@ -138,7 +143,7 @@ module cpu_memory_tb;
         repeat (2) @(negedge clk);
         for (i = 0; i < 64; i = i + 1) begin
             check_word("instruction programming", dut.imem_1.memory[i], program_words[i]);
-            check_word("data programming", dut.dmem_1.memory[i], expected_memory[i]);
+            check_word("data programming", dmem_bus.dmem.memory[i], expected_memory[i]);
         end
         reset = 0;
         checking = 1;
@@ -167,7 +172,7 @@ module cpu_memory_tb;
         check_word("reset PC", imem_addr, 0);
         for (i = 0; i < 64; i = i + 1) begin
             check_word($sformatf("instruction word %0d retained", i), dut.imem_1.memory[i], program_words[i]);
-            check_word($sformatf("data word %0d retained", i), dut.dmem_1.memory[i], expected_memory[i]);
+            check_word($sformatf("data word %0d retained", i), dmem_bus.dmem.memory[i], expected_memory[i]);
         end
         $display("PASS: CPU memory programming, fetch, LW/SW data/address/timing, boundaries, isolation and reset retention");
         $finish;

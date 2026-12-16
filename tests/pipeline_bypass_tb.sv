@@ -5,9 +5,14 @@ module pipeline_bypass_tb;
     logic reset = 1, mem_prog_we = 0, mem_prog_data_select = 0;
     logic [5:0] mem_prog_addr = 0;
     logic [31:0] mem_prog_data = 0;
-    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data;
+    wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
-    CPU dut (.*);
+    logic [15:0] SW = 0;
+    wire [15:0] LED;
+    logic uart_rx = 1'b1;
+    wire uart_tx;
+    CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
+    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
     logic [31:0] program_words [0:63];
     integer i, stalls = 0, stores = 0;
     bit priority_seen = 0, load_bypass_seen = 0;
@@ -85,7 +90,7 @@ module pipeline_bypass_tb;
         check_reg(8,56); check_reg(9,57); check_reg(11,10);
         if (stalls != 2 || stores != 1 || !priority_seen || !load_bypass_seen)
             $fatal(1, "Missing forwarding/stall coverage: stalls=%0d stores=%0d", stalls, stores);
-        if (dut.dmem_1.memory[1] !== 22 || dut.dmem_1.memory[2] !== 32'hdeadbeef)
+        if (dmem_bus.dmem.memory[1] !== 22 || dmem_bus.dmem.memory[2] !== 32'hdeadbeef)
             $fatal(1, "Store/flush memory mismatch");
         $display("PASS: bypass priority, both EX operands, load-use stalls, store/branch/JALR forwarding, flush, x0, WB-to-ID");
         $finish;
