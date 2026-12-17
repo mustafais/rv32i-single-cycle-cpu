@@ -14,6 +14,7 @@
     "dir::src/MEMORY/uart_tx.sv",
     "dir::src/MEMORY/uart_rx.sv",
     "dir::src/MEMORY/uart_mmio.sv",
+    "dir::src/MEMORY/uart_loader.sv",
     
     "dir::src/MEMORY/MEMORY_MUX.sv",
     "dir::src/PC/add4.sv",

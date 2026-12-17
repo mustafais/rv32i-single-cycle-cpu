@@ -18,6 +18,7 @@ module CPU #(
     output logic [31:0] dmem_write_data,
     output logic dmem_write_en,
     output logic dmem_read_en,
+    output logic [2:0] dmem_funct3,
     output logic [31:0] imem_value
 );
 
@@ -39,6 +40,7 @@ typedef struct packed {
     logic valid;
     logic [31:0] result, store_data;
     logic [4:0] rd;
+    logic [2:0] funct3;
     logic reg_write, mem_read, mem_write, mem_to_reg;
 } exmem_t;
 typedef struct packed {
@@ -151,6 +153,7 @@ assign dmem_addr = exmem.result;
 assign dmem_write_data = exmem.store_data;
 assign dmem_write_en = !reset && exmem.valid && exmem.mem_write;
 assign dmem_read_en = !reset && exmem.valid && exmem.mem_read;
+assign dmem_funct3 = exmem.funct3;
 imem #(
     .DEPTH(IMEM_DEPTH),
     .ADDR_WIDTH(IMEM_ADDR_WIDTH)
@@ -185,6 +188,7 @@ always_ff @(posedge clk) begin
         exmem.result <= ex_result;
         exmem.store_data <= ex_rs2;
         exmem.rd <= idex.rd;
+        exmem.funct3 <= idex.funct3;
         exmem.reg_write <= idex.reg_write;
         exmem.mem_read <= idex.mem_read;
         exmem.mem_write <= idex.mem_write;

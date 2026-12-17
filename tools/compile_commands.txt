@@ -1,0 +1,11 @@
+riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -Os -ffreestanding -fno-builtin -fno-pic -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -msmall-data-limit=0 -mno-relax -nostdlib -Wl,--no-relax -Wl,--no-check-sections -T linker.ld startup.S main.c -o program.elf
+
+inspect compiled command
+riscv64-unknown-elf-size program.elf
+riscv64-unknown-elf-objdump -d program.elf
+
+generate mem files
+python3 elf_to_mem.py program.elf --imem-words 4096 --dmem-words 4096
+
+verify output
+wc -l program.mem memory.mem

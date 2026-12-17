@@ -1,0 +1,90 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+IMEM             0x00000000         0x00004000         xr
+DMEM             0x00000000         0x00004000         rw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+                0x00001000                        IMEM_WORDS = 0x1000
+                0x00001000                        DMEM_WORDS = 0x1000
+
+.text           0x00000000      0x170
+ *(.text.start)
+ .text.start    0x00000000       0x10 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+                0x00000000                _start
+ *(.text .text.*)
+ .text          0x00000010        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+ .text          0x00000010      0x10c /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+                0x00000010                uart_putchar
+                0x00000030                uart_getchar
+                0x00000054                uart_rx_available
+                0x00000068                uart_puts
+                0x000000a0                uart_put_hex
+ .text          0x0000011c       0x18 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+                0x0000011c                led_write
+                0x00000128                switch_read
+ .text          0x00000134        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+ .text.startup  0x00000134       0x3c /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+                0x00000134                main
+                0x00000170                        . = ALIGN (0x4)
+
+.rela.dyn       0x00000170        0x0
+ .rela.text.start
+                0x00000170        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+
+.data           0x00000000       0x28 load address 0x00004000
+ *(.rodata .rodata.*)
+ .rodata.str1.4
+                0x00000000        0x3 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+ *fill*         0x00000003        0x1 
+ .rodata        0x00000004       0x11 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+ *fill*         0x00000015        0x3 
+ .rodata        0x00000018        0xf /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+ *(.srodata .srodata.*)
+ *(.data .data.*)
+ .data          0x00000027        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+ .data          0x00000027        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+ .data          0x00000027        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+ .data          0x00000027        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+ *(.sdata .sdata.*)
+                0x00000028                        . = ALIGN (0x4)
+ *fill*         0x00000027        0x1 
+
+.bss            0x00000028        0x0 load address 0x00004028
+ *(.bss .bss.*)
+ .bss           0x00000028        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+ .bss           0x00000028        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+ .bss           0x00000028        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+ .bss           0x00000028        0x0 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+ *(.sbss .sbss.*)
+ *(COMMON)
+                0x00000028                        . = ALIGN (0x4)
+                0x00004000                        __stack_top = ((ORIGIN (DMEM) + LENGTH (DMEM)) & 0xfffffffffffffff0)
+                0x00000001                        ASSERT ((((ADDR (.bss) + SIZEOF (.bss)) + 0x10) <= __stack_top), Not enough DMEM for stack)
+LOAD /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+LOAD /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+LOAD /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+LOAD /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+OUTPUT(build/hello/hello.elf elf32-littleriscv)
+
+.riscv.attributes
+                0x00000000       0x1c
+ .riscv.attributes
+                0x00000000       0x1a /tmp/vscode-agent-codex-sandbox-iWIVMl/ccrXhLVH.o
+ .riscv.attributes
+                0x0000001a       0x1c /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+ .riscv.attributes
+                0x00000036       0x1c /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+ .riscv.attributes
+                0x00000052       0x1c /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o
+
+.comment        0x00000000       0x22
+ .comment       0x00000000       0x22 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccvKI8Ph.o
+                                 0x23 (size before relaxing)
+ .comment       0x00000022       0x23 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccmEj0qo.o
+ .comment       0x00000022       0x23 /tmp/vscode-agent-codex-sandbox-iWIVMl/ccIYv3xb.o

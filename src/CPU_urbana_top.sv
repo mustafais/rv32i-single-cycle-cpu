@@ -1,8 +1,7 @@
 // Urbana FPGA wrapper for the CPU core.
 //
-// The core has a programming interface rather than an automatic memory-file
-// loader.  This wrapper loads program.hex and memory.hex into those interfaces
-// during startup, while keeping the core in reset.
+// The wrapper receives a fixed-size instruction image over UART during
+// startup, while keeping the CPU in reset.
 module CPU_urbana_top (
     input  logic        CLK_100MHZ,
     input  logic [15:0] SW,
@@ -43,15 +42,15 @@ module CPU_urbana_top (
 
     localparam int MEMORY_DEPTH = 4096;
     localparam int MEMORY_ADDR_WIDTH = $clog2(MEMORY_DEPTH);
-    localparam int BOOT_CYCLES = MEMORY_DEPTH * 2;
 
-    logic [31:0] program_rom [0:MEMORY_DEPTH-1];
-    logic [31:0] data_rom    [0:MEMORY_DEPTH-1];
-
-    logic [$clog2(BOOT_CYCLES)-1:0] boot_index = '0;
-    logic       boot_active = 1'b1;
+    logic [7:0] loader_rx_data;
+    logic       loader_rx_valid;
+    logic       loader_prog_we;
+    logic [MEMORY_ADDR_WIDTH-1:0] loader_prog_addr;
+    logic [31:0] loader_prog_data;
+    logic       loader_prog_data_select;
+    logic       loader_done;
     logic       cpu_reset;
-    integer     i;
 
     logic [31:0] imem_addr;
     logic [31:0] dmem_read_data;
@@ -59,42 +58,48 @@ module CPU_urbana_top (
     logic [31:0] dmem_write_data;
     logic        dmem_write_en;
     logic        dmem_read_en;
+    logic [2:0]  dmem_funct3;
     logic [31:0] imem_value;
 
-    initial begin
-        for (i = 0; i < MEMORY_DEPTH; i = i + 1) begin
-            program_rom[i] = 32'd0;
-            data_rom[i]    = 32'd0;
-        end
-        $readmemh("program.mem", program_rom);
-        $readmemh("memory.mem", data_rom);
-    end
+    // The loader has its own receiver so it can consume the upload while the
+    // CPU-side UART MMIO block is held in reset.
+    uart_rx #(
+        .CLK_FREQ_HZ (50_000_000),
+        .BAUD_RATE   (115_200)
+    ) loader_uart_rx (
+        .clk        (cpu_clk),
+        .reset      (reset_synchronized),
+        .rx         (UART_RX),
+        .data       (loader_rx_data),
+        .data_valid (loader_rx_valid)
+    );
 
-    // The initial boot_active value starts one memory load at FPGA power-up.
-    // Later button resets reset the CPU/peripherals but preserve the loaded
-    // instruction and data memories; they do not restart this loader.
-    always_ff @(posedge cpu_clk) begin
-        if (boot_active) begin
-            if (boot_index == BOOT_CYCLES - 1) begin
-                boot_active <= 1'b0;
-            end else begin
-            boot_index <= boot_index + 1'b1;
-            end
-        end
-    end
+    uart_loader #(
+        .IMEM_DEPTH (MEMORY_DEPTH),
+        .DMEM_DEPTH (MEMORY_DEPTH),
+        .ADDR_WIDTH (MEMORY_ADDR_WIDTH)
+    ) instruction_loader (
+        .clk       (cpu_clk),
+        .reset     (reset_synchronized),
+        .rx_data   (loader_rx_data),
+        .rx_valid  (loader_rx_valid),
+        .prog_we   (loader_prog_we),
+        .prog_addr (loader_prog_addr),
+        .prog_data (loader_prog_data),
+        .prog_data_select (loader_prog_data_select),
+        .done      (loader_done)
+    );
 
-    assign cpu_reset = reset_synchronized | boot_active;
+    assign cpu_reset = reset_synchronized | !loader_done;
 
     CPU cpu_inst (
         .clk                   (cpu_clk),
         .reset                 (cpu_reset),
         .imem_addr             (imem_addr),
-        .mem_prog_we           (boot_active),
-        .mem_prog_data_select  (boot_index >= MEMORY_DEPTH),
-        .mem_prog_addr         (boot_index[MEMORY_ADDR_WIDTH-1:0]),
-        .mem_prog_data         ((boot_index >= MEMORY_DEPTH)
-                                ? data_rom[boot_index[MEMORY_ADDR_WIDTH-1:0]]
-                                : program_rom[boot_index[MEMORY_ADDR_WIDTH-1:0]]),
+        .mem_prog_we           (loader_prog_we),
+        .mem_prog_data_select  (loader_prog_data_select),
+        .mem_prog_addr         (loader_prog_addr),
+        .mem_prog_data         (loader_prog_data),
         .dmem_addr              (dmem_addr),
         .dmem_write_data        (dmem_write_data),
         .dmem_write_en          (dmem_write_en),
@@ -111,12 +116,11 @@ module CPU_urbana_top (
         .dmem_write_data       (dmem_write_data),
         .dmem_write_en         (dmem_write_en),
         .dmem_read_en          (dmem_read_en),
-        .mem_prog_we           (boot_active),
-        .mem_prog_data_select  (boot_index >= MEMORY_DEPTH),
-        .mem_prog_addr         (boot_index[MEMORY_ADDR_WIDTH-1:0]),
-        .mem_prog_data         ((boot_index >= MEMORY_DEPTH)
-                                ? data_rom[boot_index[MEMORY_ADDR_WIDTH-1:0]]
-                                : program_rom[boot_index[MEMORY_ADDR_WIDTH-1:0]]),
+        .dmem_funct3          (dmem_funct3),
+        .mem_prog_we           (loader_prog_we),
+        .mem_prog_data_select  (loader_prog_data_select),
+        .mem_prog_addr         (loader_prog_addr),
+        .mem_prog_data         (loader_prog_data),
         .SW                    (SW),
         .uart_rx               (UART_RX),
         .LED                   (LED),

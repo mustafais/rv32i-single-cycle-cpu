@@ -51,10 +51,8 @@ module uart_tb;
         @(negedge clk);
         addr     = read_addr;
         read_en  = 1'b1;
-        @(posedge clk);
-        #1;
-        value    = read_data;
         @(negedge clk);
+        value    = read_data;
         read_en  = 1'b0;
         addr     = '0;
     endtask
@@ -128,12 +126,31 @@ module uart_tb;
         repeat (4) @(posedge clk);
         mmio_read(UART_STATUS_ADDR, status);
         check("RX available asserted", status[1], 1'b1);
-        mmio_read(UART_RX_ADDR, received);
+        check("No overrun on first byte", status[2], 1'b0);
+        send_uart_byte(8'h91);
+        repeat (4) @(posedge clk);
+        repeat (2) begin
+            mmio_read(UART_STATUS_ADDR, status);
+            check_byte("Unread byte and sticky overrun", status[7:0], 8'h06);
+        end
+
+        // Read the original byte on the edge MMIO accepts the next frame.
+        fork
+            send_uart_byte(8'hA7);
+            begin
+                @(posedge dut.rx_valid);
+                mmio_read(UART_RX_ADDR, received);
+            end
+        join
         check_byte("RX data", received[7:0], 8'h3C);
+        mmio_read(UART_STATUS_ADDR, status);
+        check_byte("Refilled without overrun", status[7:0], 8'h02);
+        mmio_read(UART_RX_ADDR, received);
+        check_byte("Refill data", received[7:0], 8'hA7);
         mmio_read(UART_STATUS_ADDR, status);
         check("RX available cleared", status[1], 1'b0);
 
-        $display("PASS: UART MMIO TX 8N1 framing, busy rejection, RX capture, status and read-clear");
+        $display("PASS: UART MMIO TX 8N1 framing, busy rejection, RX overrun, oldest-byte retention and simultaneous refill");
         $finish;
     end
 

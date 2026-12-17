@@ -8,6 +8,7 @@ module memory_smoke_tb;
     logic [31:0] mem_prog_data = 0;
     wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
+    wire [2:0] dmem_funct3;
     logic [15:0] SW = 0;
     wire [15:0] LED;
     logic uart_rx = 1'b1;
