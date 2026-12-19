@@ -10,6 +10,7 @@
     
     "dir::src/MEMORY/JUMP_MUX.sv",
     "dir::src/MEMORY/memory_bus.sv",
+    "dir::src/DDR3/ddr3_bridge.sv",
     "dir::src/MEMORY/mmio.sv",
     "dir::src/MEMORY/uart_tx.sv",
     "dir::src/MEMORY/uart_rx.sv",

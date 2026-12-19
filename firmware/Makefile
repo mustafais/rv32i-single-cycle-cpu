@@ -32,10 +32,10 @@ $(ELF): $(COMMON_DIR)/startup.S $(COMMON_DIR)/linker.ld \
 		$(COMMON_C) $(APP_DIR)/main.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ \
-		$(COMMON_DIR)/startup.S $(COMMON_C) $(APP_DIR)/main.c
+		$(COMMON_DIR)/startup.S $(COMMON_C) $(APP_DIR)/main.c -lgcc
 
 list:
-	@echo "Available applications: hello echo cpu_test shell"
+	@echo "Available applications: hello echo cpu_test ddr3_test shell"
 
 clean:
 	rm -rf build

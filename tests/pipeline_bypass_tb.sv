@@ -21,8 +21,11 @@ module pipeline_bypass_tb #(
     wire bus_ready;
     wire block_request = dmem_write_en && blocked < BLOCK_CYCLES;
     assign dmem_req_ready = bus_ready && !block_request;
-    memory_bus #(.DMEM_DEPTH(64), .READ_LATENCY(READ_LATENCY),
+    memory_bus #(.DDR_ENABLE(1'b0), .DMEM_DEPTH(64), .READ_LATENCY(READ_LATENCY),
                  .WRITE_LATENCY(WRITE_LATENCY)) dmem_bus (
+        .ddr_req_valid(), .ddr_req_ready(1'b0), .ddr_req_addr(), .ddr_req_write(),
+        .ddr_req_wdata(), .ddr_req_funct3(), .ddr_resp_valid(1'b0), .ddr_resp_ready(),
+        .ddr_resp_rdata(32'd0), .ddr_resp_error(1'b0), .dmem_resp_error(),
         .dmem_req_ready(bus_ready), .dmem_write_en(dmem_write_en && !block_request), .*
     );
     logic [31:0] program_words [0:63];

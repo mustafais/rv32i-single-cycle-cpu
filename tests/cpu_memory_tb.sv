@@ -17,7 +17,12 @@ module cpu_memory_tb;
     logic uart_rx = 1'b1;
     wire uart_tx;
     CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
-    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
+    memory_bus #(.DDR_ENABLE(1'b0), .DMEM_DEPTH(64)) dmem_bus (
+        .ddr_req_valid(), .ddr_req_ready(1'b0), .ddr_req_addr(), .ddr_req_write(),
+        .ddr_req_wdata(), .ddr_req_funct3(), .ddr_resp_valid(1'b0), .ddr_resp_ready(),
+        .ddr_resp_rdata(32'd0), .ddr_resp_error(1'b0), .dmem_resp_error(),
+        .*
+    );
 
     logic [31:0] program_words [0:63];
     logic [31:0] expected_memory [0:63];

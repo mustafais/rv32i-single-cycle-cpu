@@ -63,3 +63,21 @@ set_false_path -to [get_ports {LED[*]}]
 set_false_path -from [get_ports {BTN[*]}]
 set_false_path -from [get_ports {SW[*]}]
 set_false_path -from [get_ports {UART_RX}]
+
+
+#
+set_property INTERNAL_VREF 0.675 [get_iobanks 34]
+
+# MIG-to-CPU asynchronous reset synchronization.
+set cpu_reset_pins [get_pins -of_objects \
+    [get_cells -hier -filter {NAME =~ cpu_release_reg* && REF_NAME == FDCE}] \
+    -filter {REF_PIN_NAME == CLR}]
+
+set_false_path -from [get_clocks clk_pll_i] \
+               -to $cpu_reset_pins
+
+
+# Bound propagation delay into the calibration synchronizer.
+set_max_delay -datapath_only 6.000 \
+    -from [get_clocks clk_pll_i] \
+    -to [get_pins {calib_sync_reg[0]/D}]

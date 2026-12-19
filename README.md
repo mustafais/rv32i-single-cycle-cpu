@@ -49,3 +49,48 @@ Magic startup file, or inherited run results. Memory arrays will be implemented
 by synthesis using standard cells. The existing 1600 x 1100 um die and timing
 optimization settings are retained for comparison. Physical timing/DRC/LVS for
 this copy have not been run.
+
+### DDR3 AXI bridge
+
+[CPU_urbana_top](src/CPU_urbana_top.sv) connects
+[memory_bus](src/MEMORY/memory_bus.sv) → [ddr3_bridge](src/DDR3/ddr3_bridge.sv)
+→ `axi_clock_converter_0` → `mig_7series_0`. The data bus maps 128 MiB at
+`0x8000_0000–0x87ff_ffff`. The bridge uses one aligned 64-bit AXI beat and
+byte strobes. Instruction fetch and UART programming still use BRAM.
+
+In an open Urbana Vivado RTL project, source [setup_urbana_ip.tcl](fpga/setup_urbana_ip.tcl)
+to configure the Clocking Wizard and asynchronous AXI4 converter and load
+the [MIG IP](fpga/ip/mig_7series_0.xci). Keep its adjacent MIG project file.
+Use CPU_urbana_top as the RTL top, not the standalone MIG block design.
+
+| Clock | Frequency | Consumers |
+| --- | --- | --- |
+| clk_out1 | 50 MHz | CPU, UART, bus, bridge, converter S_AXI |
+| clk_out2 | 333.333 MHz | MIG sys_clk_i |
+| clk_out3 | 200 MHz | MIG clk_ref_i |
+| MIG ui_clk | 166.667 MHz | MIG AXI, converter M_AXI |
+
+Button 0 or clock lock loss resets MIG. Both AXI domains release reset on
+their own clocks after UI reset clears. The UART loader runs independently;
+only DDR requests wait for synchronized calibration. The CPU currently
+has no trap input for the bus's dmem_resp_error output.
+
+Run [the bridge simulation](tests/run_ddr3_bridge_test.sh) with
+`bash tests/run_ddr3_bridge_test.sh`. It drives AXI handshakes without vendor IP.
+
+### Destructive DDR3 firmware test
+
+**This overwrites all 128 MiB of DDR3.** Rebuild the FPGA bitstream with the
+read-only CPU cycle counter at `0x10000020` before benchmarking. Build with
+`make ddr3_test`, or reset the programmed board and run
+`make run-ddr3-test PORT=/dev/ttyUSB0` to build, upload and monitor UART.
+
+The test checks adjacent words, all byte/halfword lanes, address aliases,
+six sequential patterns, and 64 stress regions with complementary data.
+It benchmarks a 4 KiB block, then writes and verifies an address-dependent
+pattern across the entire window before printing `DDR3 PASS`. The full
+write and read phases can take a while without UART output.
+
+Rates are decimal kB/s at 50 MHz. Latency is the average CPU cycles per
+dependent indexed load, rounded down. Both include loop, pipeline, bus and
+timestamp overhead but exclude UART printing. They are not raw DRAM timings.

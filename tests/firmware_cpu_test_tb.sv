@@ -33,11 +33,16 @@ module firmware_cpu_test_tb;
     integer i;
 
     CPU #(.IMEM_DEPTH(DEPTH), .DMEM_DEPTH(DEPTH)) cpu (.*);
-    memory_bus #(
+    memory_bus #(.DDR_ENABLE(1'b0),
         .DMEM_DEPTH(DEPTH),
         .CLK_FREQ_HZ(1_000_000),
         .UART_BAUD_RATE(250_000)
-    ) bus (.*);
+    ) bus (
+        .ddr_req_valid(), .ddr_req_ready(1'b0), .ddr_req_addr(), .ddr_req_write(),
+        .ddr_req_wdata(), .ddr_req_funct3(), .ddr_resp_valid(1'b0), .ddr_resp_ready(),
+        .ddr_resp_rdata(32'd0), .ddr_resp_error(1'b0), .dmem_resp_error(),
+        .*
+    );
 
     task automatic program_word(input logic data_select,
                                 input integer index,

@@ -9,7 +9,9 @@ module memory_bus #(
     parameter int CLK_FREQ_HZ = 50_000_000,
     parameter int UART_BAUD_RATE = 115_200,
     parameter int READ_LATENCY = 1,
-    parameter int WRITE_LATENCY = 1
+    parameter int WRITE_LATENCY = 1,
+    parameter bit DDR_ENABLE = 1'b1,
+    parameter logic [31:0] DDR_BASE = 32'h8000_0000
 ) (
     input  logic        clk,
     input  logic        reset,
@@ -28,64 +30,93 @@ module memory_bus #(
     output logic        uart_tx,
     output logic        dmem_req_ready,
     output logic        dmem_resp_valid,
-    output logic [31:0] dmem_read_data
+    output logic [31:0] dmem_read_data,
+    output logic        dmem_resp_error,
+
+    // CPU-clock side of the DDR bridge (or its clock-domain adapter).
+    output logic        ddr_req_valid,
+    input  logic        ddr_req_ready,
+    output logic [31:0] ddr_req_addr,
+    output logic        ddr_req_write,
+    output logic [31:0] ddr_req_wdata,
+    output logic [2:0]  ddr_req_funct3,
+    input  logic        ddr_resp_valid,
+    output logic        ddr_resp_ready,
+    input  logic [31:0] ddr_resp_rdata,
+    input  logic        ddr_resp_error
 );
 
     localparam logic [31:0] DATA_RAM_START = 32'h0000_0000;
     localparam logic [31:0] DATA_RAM_END   = (DMEM_DEPTH * 4) - 1;
     localparam logic [31:0] LED_ADDR       = 32'h1000_0000;
     localparam logic [31:0] SWITCH_ADDR    = 32'h1000_0004;
+    localparam logic [31:0] CYCLE_ADDR    = 32'h1000_0020;
     localparam logic [31:0] UART_TX_ADDR  = 32'h1000_0008;
     localparam logic [31:0] UART_RX_ADDR  = 32'h1000_000c;
     localparam logic [31:0] UART_STATUS_ADDR = 32'h1000_0010;
     logic [31:0] ram_read_data;
     logic [31:0] mmio_read_data;
     logic [31:0] uart_read_data;
-    typedef enum logic [1:0] {
-        RESPONSE_NONE  = 2'b00,
-        RESPONSE_RAM   = 2'b01,
-        RESPONSE_MMIO  = 2'b10,
-        RESPONSE_UART  = 2'b11
+    typedef enum logic [2:0] {
+        RESPONSE_NONE, RESPONSE_RAM, RESPONSE_MMIO, RESPONSE_UART,
+        RESPONSE_LOCAL, RESPONSE_DDR
     } response_select_t;
     response_select_t response_select;
 
-    // Address decode and device-specific transaction enables.
-    wire data_ram_select = (dmem_addr >= DATA_RAM_START) &&
+    // The bridge translates the full CPU byte address into a 27-bit offset.
+    wire ddr_select = DDR_ENABLE && dmem_addr >= DDR_BASE &&
+                      (dmem_addr - DDR_BASE) < 32'h0800_0000;
+    wire data_ram_select = !ddr_select && (dmem_addr >= DATA_RAM_START) &&
                            (dmem_addr <= DATA_RAM_END);
     wire mmio_select     = (dmem_addr == LED_ADDR) ||
-                           (dmem_addr == SWITCH_ADDR);
+                           (dmem_addr == SWITCH_ADDR) ||
+                           (dmem_addr == CYCLE_ADDR);
     wire uart_select     = (dmem_addr == UART_TX_ADDR) ||
                            (dmem_addr == UART_RX_ADDR) ||
                            (dmem_addr == UART_STATUS_ADDR);
-    wire ram_write_en    = dmem_write_en && data_ram_select;
-    wire ram_read_en     = dmem_read_en && data_ram_select;
-    // The CPU always consumes responses. Block all targets while RAM
-    // is busy so peripheral side effects cannot overtake a RAM access.
-    wire ram_resp_valid;
-    logic local_resp_valid;
-    wire local_request = dmem_req_ready && !data_ram_select &&
-                         (dmem_read_en || dmem_write_en);
+    // One outstanding request across all targets. WB always consumes a
+    // valid response, so a replacement request may issue on the same edge.
+    wire ram_req_ready, ram_resp_valid;
+    wire slot_free = !reset && (response_select == RESPONSE_NONE || dmem_resp_valid);
+    wire request = dmem_read_en || dmem_write_en;
+    assign dmem_req_ready = slot_free && (ddr_select ? ddr_req_ready :
+                                         data_ram_select ? ram_req_ready : 1'b1);
+    assign ddr_req_valid = slot_free && request && ddr_select;
+    assign ddr_req_addr = dmem_addr;
+    assign ddr_req_write = dmem_write_en;
+    assign ddr_req_wdata = dmem_write_data;
+    assign ddr_req_funct3 = dmem_funct3;
+    assign ddr_resp_ready = !reset && response_select == RESPONSE_DDR;
+    assign dmem_resp_error = ddr_resp_ready && ddr_resp_valid && ddr_resp_error;
+
+    wire ram_request = slot_free && request && data_ram_select;
+    wire local_request = slot_free && request && !ddr_select && !data_ram_select;
     wire mmio_write_en = local_request && dmem_write_en && mmio_select;
     wire mmio_read_en  = local_request && dmem_read_en && mmio_select;
     wire uart_write_en = local_request && dmem_write_en && uart_select;
     wire uart_read_en  = local_request && dmem_read_en && uart_select;
 
-    // MMIO and unmapped accesses complete in one cycle. Unmapped reads
-    // return zero. Keep the response source through RAM wait cycles.
-    assign dmem_resp_valid = !reset && (ram_resp_valid || local_resp_valid);
+    // Save the accepted target, not the live CPU address. Stores also
+    // occupy the slot until acknowledged. Unmapped reads complete with zero.
     always_ff @(posedge clk) begin
-        if (reset) begin
-            local_resp_valid <= 0;
-            response_select <= RESPONSE_NONE;
-        end else begin
-            local_resp_valid <= local_request;
-            if (dmem_req_ready) begin
-                if (ram_read_en)       response_select <= RESPONSE_RAM;
-                else if (mmio_read_en) response_select <= RESPONSE_MMIO;
-                else if (uart_read_en) response_select <= RESPONSE_UART;
-                else                   response_select <= RESPONSE_NONE;
-            end
+        if (reset) response_select <= RESPONSE_NONE;
+        else if (slot_free) begin
+            if (!request || !dmem_req_ready) response_select <= RESPONSE_NONE;
+            else if (ddr_select)             response_select <= RESPONSE_DDR;
+            else if (data_ram_select)        response_select <= RESPONSE_RAM;
+            else if (mmio_read_en)           response_select <= RESPONSE_MMIO;
+            else if (uart_read_en)           response_select <= RESPONSE_UART;
+            else                             response_select <= RESPONSE_LOCAL;
         end
+    end
+
+    always_comb begin
+        case (response_select)
+            RESPONSE_NONE: dmem_resp_valid = 0;
+            RESPONSE_RAM:  dmem_resp_valid = !reset && ram_resp_valid;
+            RESPONSE_DDR:  dmem_resp_valid = !reset && ddr_resp_valid;
+            default:       dmem_resp_valid = !reset;
+        endcase
     end
 
     mmio mmio_1 (
@@ -123,11 +154,11 @@ module memory_bus #(
     ) dmem (
         .clk       (clk),
         .reset     (reset),
-        .req_valid (ram_read_en || ram_write_en),
-        .req_ready (dmem_req_ready),
+        .req_valid (ram_request),
+        .req_ready (ram_req_ready),
         .req_addr  (dmem_addr),
         .req_wdata (dmem_write_data),
-        .req_write (ram_write_en),
+        .req_write (dmem_write_en),
         .req_funct3(dmem_funct3),
         .resp_ready(1'b1),
         .resp_valid(ram_resp_valid),
@@ -139,6 +170,7 @@ module memory_bus #(
 
     always_comb begin
         case (response_select)
+            RESPONSE_DDR:  dmem_read_data = ddr_resp_rdata;
             RESPONSE_RAM:  dmem_read_data = ram_read_data;
             RESPONSE_MMIO: dmem_read_data = mmio_read_data;
             RESPONSE_UART: dmem_read_data = uart_read_data;

@@ -12,3 +12,13 @@ list:
 
 clean:
 	$(MAKE) -C firmware clean
+
+PORT ?= /dev/ttyUSB0
+.PHONY: ddr3_test run-ddr3-test
+
+ddr3_test:
+	$(MAKE) all APP=ddr3_test
+
+run-ddr3-test: ddr3_test
+	python3 tools/upload_uart.py "$(PORT)" program.mem --data-image memory.mem \
+		--imem-depth $(IMEM_WORDS) --dmem-depth $(DMEM_WORDS)

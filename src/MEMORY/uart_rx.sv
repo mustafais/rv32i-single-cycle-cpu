@@ -13,6 +13,7 @@ module uart_rx #(
     localparam int CLKS_PER_BIT = CLK_FREQ_HZ / BAUD_RATE;
     localparam int BAUD_COUNT_WIDTH = (CLKS_PER_BIT > 1) ? $clog2(CLKS_PER_BIT) : 1;
 
+    (* ASYNC_REG = "TRUE" *)
     logic rx_meta, rx_sync;
     logic [7:0] data_q;
     logic [3:0] bit_index;

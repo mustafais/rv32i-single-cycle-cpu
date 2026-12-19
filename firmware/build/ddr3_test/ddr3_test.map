@@ -1,0 +1,128 @@
+Archive member included to satisfy reference by file (symbol)
+
+/usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+                              /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o (__udivsi3)
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+IMEM             0x00000000         0x00004000         xr
+DMEM             0x00000000         0x00004000         rw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+                0x00001000                        IMEM_WORDS = 0x1000
+                0x00001000                        DMEM_WORDS = 0x1000
+
+.text           0x00000000      0xb58
+ *(.text.start)
+ .text.start    0x00000000       0x10 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+                0x00000000                _start
+ *(.text .text.*)
+ .text          0x00000010        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+ .text          0x00000010      0x10c /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+                0x00000010                uart_putchar
+                0x00000030                uart_getchar
+                0x00000054                uart_rx_available
+                0x00000068                uart_puts
+                0x000000a0                uart_put_hex
+ .text          0x0000011c       0x18 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+                0x0000011c                led_write
+                0x00000128                switch_read
+ .text          0x00000134      0x1b8 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ .text.startup  0x000002ec      0x7b8 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+                0x000002ec                main
+ .text          0x00000aa4       0xb4 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+                0x00000aa4                __divsi3
+                0x00000aac                __hidden___udivsi3
+                0x00000aac                __udivsi3
+                0x00000af4                __umodsi3
+                0x00000b28                __modsi3
+                0x00000b58                        . = ALIGN (0x4)
+
+.rela.dyn       0x00000b58        0x0
+ .rela.text.start
+                0x00000b58        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+
+.data           0x00000000      0x26c load address 0x00004000
+ *(.rodata .rodata.*)
+ .rodata.str1.4
+                0x00000000      0x240 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+                                  0x3 (size before relaxing)
+ .rodata        0x00000240       0x11 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+ .rodata.str1.4
+                0x00000251      0x240 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ *fill*         0x00000251        0x3 
+ .rodata        0x00000254       0x18 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ *(.srodata .srodata.*)
+ *(.data .data.*)
+ .data          0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+ .data          0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+ .data          0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+ .data          0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ .data          0x0000026c        0x0 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+ *(.sdata .sdata.*)
+                0x0000026c                        . = ALIGN (0x4)
+
+.bss            0x0000026c        0x0 load address 0x0000426c
+ *(.bss .bss.*)
+ .bss           0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+ .bss           0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+ .bss           0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+ .bss           0x0000026c        0x0 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ .bss           0x0000026c        0x0 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+ *(.sbss .sbss.*)
+ *(COMMON)
+                0x0000026c                        . = ALIGN (0x4)
+                0x00004000                        __stack_top = ((ORIGIN (DMEM) + LENGTH (DMEM)) & 0xfffffffffffffff0)
+                0x00000001                        ASSERT ((((ADDR (.bss) + SIZEOF (.bss)) + 0x10) <= __stack_top), Not enough DMEM for stack)
+LOAD /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+LOAD /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+LOAD /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+LOAD /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+LOAD /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a
+OUTPUT(build/ddr3_test/ddr3_test.elf elf32-littleriscv)
+
+.riscv.attributes
+                0x00000000       0x1c
+ .riscv.attributes
+                0x00000000       0x1a /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccSZGsTs.o
+ .riscv.attributes
+                0x0000001a       0x1c /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+ .riscv.attributes
+                0x00000036       0x1c /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+ .riscv.attributes
+                0x00000052       0x1c /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+ .riscv.attributes
+                0x0000006e       0x1a /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.comment        0x00000000       0x22
+ .comment       0x00000000       0x22 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccCk0DV0.o
+                                 0x23 (size before relaxing)
+ .comment       0x00000022       0x23 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccEFXWay.o
+ .comment       0x00000022       0x23 /tmp/vscode-agent-codex-sandbox-J1e3Oo/ccMXCoGi.o
+
+.debug_line     0x00000000      0x153
+ .debug_line    0x00000000      0x153 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.debug_line_str
+                0x00000000       0xa2
+ .debug_line_str
+                0x00000000       0xa2 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.debug_info     0x00000000       0x5f
+ .debug_info    0x00000000       0x5f /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.debug_abbrev   0x00000000       0x28
+ .debug_abbrev  0x00000000       0x28 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.debug_aranges  0x00000000       0x20
+ .debug_aranges
+                0x00000000       0x20 /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+
+.debug_str      0x00000000       0xdd
+ .debug_str     0x00000000       0xdd /usr/lib/gcc/riscv64-unknown-elf/13.2.0/rv32i/ilp32/libgcc.a(div.o)
+                                 0xe7 (size before relaxing)
