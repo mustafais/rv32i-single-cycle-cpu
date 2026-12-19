@@ -9,6 +9,13 @@
     "dir::src/IMED/IMED.sv",
     
     "dir::src/MEMORY/JUMP_MUX.sv",
+    "dir::src/MEMORY/memory_bus.sv",
+    "dir::src/DDR3/ddr3_bridge.sv",
+    "dir::src/MEMORY/mmio.sv",
+    "dir::src/MEMORY/uart_tx.sv",
+    "dir::src/MEMORY/uart_rx.sv",
+    "dir::src/MEMORY/uart_mmio.sv",
+    "dir::src/MEMORY/uart_loader.sv",
     
     "dir::src/MEMORY/MEMORY_MUX.sv",
     "dir::src/PC/add4.sv",
@@ -18,7 +25,9 @@
     "dir::src/PC/PC_SRC.sv",
     "dir::src/PC/PC_top.sv",
     "dir::src/PC/SHIFT_ADD.sv",
-    "dir::src/REGISTER/REGIS_file.sv"
+    "dir::src/REGISTER/REGIS_file.sv",
+    "dir::src/IMEM/imem.sv",
+    "dir::src/MEMORY/MEMORY.sv"
   ],
   "CLOCK_PORT": "clk",
   "CLOCK_PERIOD": 10.0,
@@ -27,5 +36,16 @@
   "PDK": "sky130A" ,
 
   "PNR_SDC_FILE": "dir::constraints/CPU.sdc",
-"SIGNOFF_SDC_FILE": "dir::constraints/CPU.sdc"
+  "SIGNOFF_SDC_FILE": "dir::constraints/CPU.sdc",
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [
+    0,
+    0,
+    1600,
+    1100
+  ],
+  "SYNTH_STRATEGY": "DELAY 0",
+  "PL_TIME_DRIVEN": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+  "PL_TARGET_DENSITY_PCT": 45
 }

@@ -1,110 +1,96 @@
-# RV32I Single-Cycle RISC-V CPU
+# Pipelined RV32I CPU with FPGA block RAM
 
-A 32-bit single-cycle RISC-V processor implemented in SystemVerilog with separate instruction and data memories.
+Instruction and data memory are separate 64 × 32-bit synchronous RAMs with
+the Xilinx `ram_style = "block"` inference attribute. The instruction RAM output
+is the IF/ID instruction register; fetch stalls hold it and redirects invalidate
+it. The data RAM output supplies MEM/WB load data directly, retaining the
+five-stage pipeline and its single-cycle load-use stall.
 
-The project was built to explore CPU architecture, RTL design, functional verification, and the ASIC physical-design flow. The processor currently implements 31 RV32I base instructions, covering integer arithmetic and logic, immediate operations, conditional branches, jumps, upper-immediate operations, and word-level memory access with LW and SW.
+The CPU ports are unchanged. The FPGA wrapper holds the CPU in reset while a
+fixed 4096-word IMEM image followed by a 4096-word DMEM image is received over
+UART. Each word is sent as four bytes in little-endian order. The lower-level CPU testbenches can still
+use mem_prog_we, mem_prog_data_select, mem_prog_addr, and mem_prog_data to
+load words directly. Byte-address bits [7:2] select words; higher bits alias
+and low bits are ignored. Only LW/SW are supported.
 
-The RTL has also been taken through the OpenLane RTL-to-GDS flow using the SKY130 PDK. Physical-design optimization is still ongoing, with a current goal of achieving timing closure at 100 MHz.
-
-## Architecture
-
-* 32-bit RISC-V processor implementing a 31-instruction RV32I subset
-* Single-cycle datapath
-* Harvard-style instruction/data memory organization
-* 32 × 32-bit register file
-* Dedicated branch and jump control
-* SystemVerilog RTL
-
-## Implemented Functionality
-
-The current processor supports major RV32I instruction categories, including:
-
-* Register-register arithmetic and logic
-* Immediate arithmetic and logic
-* Word load and store (LW, SW)
-* Conditional branches
-* `JAL`
-* `JALR`
-* Upper-immediate instructions
-* Shift operations
-* Signed and unsigned comparisons
+The supplied program.hex and memory.hex are reference files for simulation;
+the FPGA wrapper no longer loads them automatically. If no data image is
+provided to the uploader, DMEM is sent as zeros.
 
 ## Verification
 
-The processor has been tested using custom SystemVerilog testbenches and RISC-V programs.
+From this directory:
 
-Testing has included:
+```bash
+bash tests/run_cpu_memory_test.sh
+bash tests/run_pipeline_bypass_test.sh
+bash tests/run_memory_smoke_test.sh
+bash tests/run_uart_test.sh
+bash tests/run_uart_loader_test.sh
+```
 
-* Arithmetic and logical operations
-* Register writes
-* Immediate generation
-* Branch behavior
-* Jump behavior
-* Load/store behavior
-* Program-counter updates
-* Multi-instruction execution
+The FPGA instruction and data memories can be loaded over UART with four
+little-endian bytes per 32-bit word. The upload contains 4096 IMEM words
+followed by 4096 DMEM words:
 
-Custom programs such as Fibonacci, factorial, and bubble sort have been used as functional workloads.
+```bash
+python3 tools/upload_uart.py /dev/ttyUSB0 program.mem --data-image memory.mem
+```
 
-The design has not yet undergone exhaustive formal verification or full official RISC-V compliance testing.
+## OpenLane (ASIC flow, not FPGA implementation)
 
-## Physical Design
+```bash
+openlane config.json
+```
 
-The RTL has been taken through the OpenLane ASIC flow using the SKY130 PDK, including:
+The target is 100 MHz (10 ns). Standard OpenLane PDN and Magic settings are
+used. There are no SRAM macro files, macro hooks, custom PDN script, custom
+Magic startup file, or inherited run results. Memory arrays will be implemented
+by synthesis using standard cells. The existing 1600 x 1100 um die and timing
+optimization settings are retained for comparison. Physical timing/DRC/LVS for
+this copy have not been run.
 
-* Synthesis
-* Floorplanning
-* Placement
-* Clock tree synthesis
-* Routing
-* Static timing analysis
-* GDS generation
+### DDR3 AXI bridge
 
-Tools used include Yosys, OpenROAD, KLayout, and OpenLane.
+[CPU_urbana_top](src/CPU_urbana_top.sv) connects
+[memory_bus](src/MEMORY/memory_bus.sv) → [ddr3_bridge](src/DDR3/ddr3_bridge.sv)
+→ `axi_clock_converter_0` → `mig_7series_0`. The data bus maps 128 MiB at
+`0x8000_0000–0x87ff_ffff`. The bridge uses one aligned 64-bit AXI beat and
+byte strobes. Instruction fetch and UART programming still use BRAM.
 
-## Current Status
+In an open Urbana Vivado RTL project, source [setup_urbana_ip.tcl](fpga/setup_urbana_ip.tcl)
+to configure the Clocking Wizard and asynchronous AXI4 converter and load
+the [MIG IP](fpga/ip/mig_7series_0.xci). Keep its adjacent MIG project file.
+Use CPU_urbana_top as the RTL top, not the standalone MIG block design.
 
-The RTL processor is functional for the currently implemented instruction set, and the OpenLane flow has successfully reached GDS generation.
+| Clock | Frequency | Consumers |
+| --- | --- | --- |
+| clk_out1 | 50 MHz | CPU, UART, bus, bridge, converter S_AXI |
+| clk_out2 | 333.333 MHz | MIG sys_clk_i |
+| clk_out3 | 200 MHz | MIG clk_ref_i |
+| MIG ui_clk | 166.667 MHz | MIG AXI, converter M_AXI |
 
-The physical design is still being optimized.
+Button 0 or clock lock loss resets MIG. Both AXI domains release reset on
+their own clocks after UI reset clears. The UART loader runs independently;
+only DDR requests wait for synchronized calibration. The CPU currently
+has no trap input for the bus's dmem_resp_error output.
 
-Current physical-design goal:
+Run [the bridge simulation](tests/run_ddr3_bridge_test.sh) with
+`bash tests/run_ddr3_bridge_test.sh`. It drives AXI handshakes without vendor IP.
 
-**100 MHz target frequency (10 ns clock period)**
+### Destructive DDR3 firmware test
 
-The design does **not yet meet timing at 100 MHz**, and setup-timing violations remain across some process corners.
+**This overwrites all 128 MiB of DDR3.** Rebuild the FPGA bitstream with the
+read-only CPU cycle counter at `0x10000020` before benchmarking. Build with
+`make ddr3_test`, or reset the programmed board and run
+`make run-ddr3-test PORT=/dev/ttyUSB0` to build, upload and monitor UART.
 
-Current work includes:
+The test checks adjacent words, all byte/halfword lanes, address aliases,
+six sequential patterns, and 64 stress regions with complementary data.
+It benchmarks a 4 KiB block, then writes and verifies an address-dependent
+pattern across the entire window before printing `DDR3 PASS`. The full
+write and read phases can take a while without UART output.
 
-* Refining SDC constraints
-* Analyzing critical timing paths
-* Improving synthesis and physical-design settings
-* Reducing timing violations
-* Expanding verification coverage
-
-## Known Limitations
-
-* 100 MHz timing closure has not yet been achieved
-* The processor currently implements 31 RV32I base instructions rather than the full base ISA
-* Byte and halfword memory operations are not implemented
-* ECALL and EBREAK are not implemented
-* Full RV32I compliance testing has not yet been completed
-* Formal verification has not yet been performed
-* RV32M multiply/divide instructions are not implemented
-* The design is single-cycle and does not include pipelining
-* No cache hierarchy or virtual-memory system is implemented
-
-## Future Work
-
-Possible future improvements include:
-
-* Achieving timing closure at 100 MHz
-* Adding remaining RV32I base instructions
-* More comprehensive automated verification
-* SystemVerilog Assertions
-* Cocotb or UVM-based verification
-* Official RISC-V architectural testing
-* Five-stage pipelining
-* Forwarding and hazard detection
-* RV32M support
-* Cache implementation
+Rates are decimal kB/s at 50 MHz. Latency is the average CPU cycles per
+dependent indexed load, rounded down. Both include loop, pipeline, bus and
+timestamp overhead but exclude UART printing. They are not raw DRAM timings.
