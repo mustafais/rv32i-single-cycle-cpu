@@ -7,7 +7,9 @@ module memory_bus #(
     parameter int DMEM_DEPTH = 4096,
     parameter int DMEM_ADDR_WIDTH = (DMEM_DEPTH > 1) ? $clog2(DMEM_DEPTH) : 1,
     parameter int CLK_FREQ_HZ = 50_000_000,
-    parameter int UART_BAUD_RATE = 115_200
+    parameter int UART_BAUD_RATE = 115_200,
+    parameter int READ_LATENCY = 1,
+    parameter int WRITE_LATENCY = 1
 ) (
     input  logic        clk,
     input  logic        reset,
@@ -24,6 +26,8 @@ module memory_bus #(
     input  logic        uart_rx,
     output logic [15:0] LED,
     output logic        uart_tx,
+    output logic        dmem_req_ready,
+    output logic        dmem_resp_valid,
     output logic [31:0] dmem_read_data
 );
 
@@ -55,24 +59,32 @@ module memory_bus #(
                            (dmem_addr == UART_STATUS_ADDR);
     wire ram_write_en    = dmem_write_en && data_ram_select;
     wire ram_read_en     = dmem_read_en && data_ram_select;
-    wire mmio_write_en   = dmem_write_en && mmio_select;
-    wire mmio_read_en    = dmem_read_en && mmio_select;
-    wire uart_write_en   = dmem_write_en && uart_select;
-    wire uart_read_en    = dmem_read_en && uart_select;
+    // The CPU always consumes responses. Block all targets while RAM
+    // is busy so peripheral side effects cannot overtake a RAM access.
+    wire ram_resp_valid;
+    logic local_resp_valid;
+    wire local_request = dmem_req_ready && !data_ram_select &&
+                         (dmem_read_en || dmem_write_en);
+    wire mmio_write_en = local_request && dmem_write_en && mmio_select;
+    wire mmio_read_en  = local_request && dmem_read_en && mmio_select;
+    wire uart_write_en = local_request && dmem_write_en && uart_select;
+    wire uart_read_en  = local_request && dmem_read_en && uart_select;
 
-    // Both devices return read data one clock after the request. Register the
-    // response source when the request occurs so the current address cannot
-    // affect selection of the previous response.
+    // MMIO and unmapped accesses complete in one cycle. Unmapped reads
+    // return zero. Keep the response source through RAM wait cycles.
+    assign dmem_resp_valid = !reset && (ram_resp_valid || local_resp_valid);
     always_ff @(posedge clk) begin
         if (reset) begin
+            local_resp_valid <= 0;
             response_select <= RESPONSE_NONE;
         end else begin
-            case ({ram_read_en, mmio_read_en, uart_read_en})
-                3'b100: response_select <= RESPONSE_RAM;
-                3'b010: response_select <= RESPONSE_MMIO;
-                3'b001: response_select <= RESPONSE_UART;
-                default: response_select <= RESPONSE_NONE;
-            endcase
+            local_resp_valid <= local_request;
+            if (dmem_req_ready) begin
+                if (ram_read_en)       response_select <= RESPONSE_RAM;
+                else if (mmio_read_en) response_select <= RESPONSE_MMIO;
+                else if (uart_read_en) response_select <= RESPONSE_UART;
+                else                   response_select <= RESPONSE_NONE;
+            end
         end
     end
 
@@ -105,19 +117,24 @@ module memory_bus #(
 
     MEM #(
         .DEPTH(DMEM_DEPTH),
-        .ADDR_WIDTH(DMEM_ADDR_WIDTH)
+        .ADDR_WIDTH(DMEM_ADDR_WIDTH),
+        .READ_LATENCY(READ_LATENCY),
+        .WRITE_LATENCY(WRITE_LATENCY)
     ) dmem (
         .clk       (clk),
         .reset     (reset),
-        .addr      (dmem_addr),
-        .WriteData (dmem_write_data),
-        .MemWrite  (ram_write_en),
-        .MemRead   (ram_read_en),
-        .funct3    (dmem_funct3),
+        .req_valid (ram_read_en || ram_write_en),
+        .req_ready (dmem_req_ready),
+        .req_addr  (dmem_addr),
+        .req_wdata (dmem_write_data),
+        .req_write (ram_write_en),
+        .req_funct3(dmem_funct3),
+        .resp_ready(1'b1),
+        .resp_valid(ram_resp_valid),
         .prog_we   (mem_prog_we && mem_prog_data_select),
         .prog_addr (mem_prog_addr),
         .prog_data (mem_prog_data),
-        .ReadData  (ram_read_data)
+        .resp_rdata(ram_read_data)
     );
 
     always_comb begin

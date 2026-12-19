@@ -10,6 +10,7 @@ module cpu_memory_tb;
     logic [31:0] mem_prog_data = 0;
     wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
+    wire dmem_req_ready, dmem_resp_valid;
     wire [2:0] dmem_funct3;
     logic [15:0] SW = 0;
     wire [15:0] LED;
@@ -86,13 +87,12 @@ module cpu_memory_tb;
         end
     end
 
-    // array memory fetch address is sampled before the edge; fetch PC advances at it.
+    // Compare consumed responses, not speculative requests killed by redirects.
     always @(posedge clk) begin : check_fetch
         logic [5:0] sampled_addr;
-        if (!reset && checking && (!dut.load_stall && !dut.redirect)) begin
-            sampled_addr = imem_addr[7:2];
+        if (!reset && checking && dut.ifid_valid && dut.imem_resp_ready) begin
+            sampled_addr = dut.ifid_pc[7:2];
             if (sampled_addr == 63) fetched_last_word = 1;
-            #1;
             check_word("instruction fetch", imem_value, program_words[sampled_addr]);
             fetches = fetches + 1;
         end

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+<title>CPU_urbana_top — FPGA datapath</title>
+<desc>Two receivers share UART_RX. The loader programs instruction and data RAM before releasing the CPU. The memory bus routes CPU requests to RAM, GPIO and UART, returning the selected read result one cycle later.</desc>
+<defs>
+<marker id="end" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#32465b" d="M0 0L8 4L0 8Z"/></marker>
+<marker id="boot" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#087969" d="M0 0L8 4L0 8Z"/></marker>
+<style>
+text{font:16px 'DejaVu Sans',sans-serif;fill:#24394f;text-anchor:middle}
+.h{font-size:21px;font-weight:bold}.s{font-size:14px}.b{fill:#087969;font-weight:bold}
+rect{rx:10;stroke:#557ca4;stroke-width:1.8;fill:#edf5ff}
+.load{stroke:#087969;fill:#e4f7f1}.ctrl{stroke:#8772aa;fill:#f5f0ff}
+.w,.p{fill:none;stroke:#32465b;stroke-width:2;marker-end:url(#end)}
+.p{stroke:#087969;marker-end:url(#boot)}.dash{stroke-dasharray:6 5}
+</style></defs>
+<rect width="1200" height="900" style="fill:white;stroke:none"/>
+<text x="34" y="42" class="h" style="text-anchor:start;font-size:28px">CPU_urbana_top</text>
+<text x="1160" y="40" style="text-anchor:end">RV32I   /   Urbana FPGA   ·   50 MHz   ·   115200 baud</text>
+<rect x="30" y="66" width="1140" height="85" class="ctrl"/>
+<text x="153" y="101" class="h">clk_wiz_0</text><text x="153" y="128">CLK_100MHZ → cpu_clk</text>
+<path class="w dash" d="M277 108H376"/>
+<text x="326" y="98" class="s">locked</text>
+<text x="548" y="101" class="h">Reset synchronizer</text><text x="548" y="128">BTN[0] or loss of lock · 2 stages</text>
+<path class="w dash" d="M720 108H795"/>
+<text x="977" y="101" class="h">CPU + bus reset</text><text x="977" y="128">reset_synchronized OR !loader_done</text>
+<text x="85" y="236" class="h">UART_RX</text>
+<path class="p" d="M145 229H205"/>
+<rect x="205" y="190" width="185" height="78" class="load"/>
+<text x="297" y="222" class="h">uart_rx</text><text x="297" y="248">loader_uart_rx</text>
+<path class="p" d="M390 229H520"/><text x="455" y="216" class="s">byte + valid</text>
+<rect x="520" y="190" width="240" height="78" class="load"/>
+<text x="640" y="222" class="h">uart_loader</text><text x="640" y="248">instruction_loader</text>
+<path class="w dash" d="M760 208H976V152"/><text x="860" y="198">loader_done</text>
+<path class="p" d="M610 268V335"/><text x="526" y="304" class="b">select = 0</text>
+<path style="marker-end:none" class="p" d="M520 250H427V365H330V465"/>
+<text x="274" y="355" class="b">select = 1</text>
+<text x="928" y="290" class="b">Programming bus</text>
+<text x="928" y="315">WE · select · address [11:0] · data [31:0]</text>
+<rect x="455" y="335" width="310" height="88" style="fill:#234669;stroke:none"/>
+<text x="610" y="370" class="h" style="fill:white;font-size:25px">CPU</text>
+<text x="610" y="400" style="fill:white">RV32I core + 4096 × 32 IMEM</text>
+<rect x="208" y="465" width="960" height="409" style="fill:#f8fafc;stroke:#a2b3c5;stroke-dasharray:7 5"/>
+<path class="p" d="M330 465V585"/>
+<text x="1066" y="494" class="h">memory_bus</text>
+<path class="w" d="M610 423V490"/>
+<text x="814" y="450" class="s">addr [31:0] · write data [31:0] · RE / WE · funct3 [2:0]</text>
+<rect x="425" y="490" width="370" height="54"/>
+<text x="610" y="524" class="h">Address decode + enables</text>
+<path class="w" d="M480 544V561H385V585"/><path class="w" d="M610 544V585"/><path class="w" d="M745 544V561H843V585"/>
+<rect x="278" y="585" width="185" height="88"/>
+<text x="370" y="616" class="h">MEM</text><text x="370" y="640">4096 × 32 DMEM</text><text x="370" y="660" class="s">0x0000–0x3FFF</text>
+<rect x="518" y="585" width="184" height="88"/>
+<text x="610" y="616" class="h">mmio</text><text x="610" y="641">LED / switches</text><text x="610" y="661" class="s">+0x00 / +0x04</text>
+<rect x="752" y="585" width="182" height="88"/>
+<text x="843" y="616" class="h">uart_mmio</text><text x="843" y="640">TX / RX / status</text><text x="843" y="660" class="s">+0x08 / 0x0C / 0x10</text>
+<rect x="1010" y="570" width="139" height="64"/>
+<text x="1080" y="597" class="h">uart_tx</text><text x="1080" y="620" class="s">tx_inst</text>
+<path class="w" d="M934 597H1010"/><text x="972" y="586" class="s">8b, start</text>
+<path class="w" d="M1010 626H934"/><text x="972" y="647" class="s">busy</text>
+<path class="w" d="M1080 570V533"/><text x="1080" y="525">UART_TX</text>
+<rect x="1010" y="705" width="139" height="64"/>
+<text x="1080" y="732" class="h">uart_rx</text><text x="1080" y="755" class="s">rx_inst</text>
+<path class="w" d="M1010 737H913V673"/><text x="963" y="723" class="s">8b, valid</text>
+<path class="w" d="M172 229V889H1080V769"/><circle cx="172" cy="229" r="4" fill="#32465b"/>
+<text x="1096" y="845" style="text-anchor:start">RX</text>
+<path class="w" d="M370 673V783H463"/><path class="w" d="M610 673V758"/><path class="w" d="M843 673V783H757"/>
+<path class="w" d="M533 718V673"/><text x="484" y="739" class="s">SW [15:0]</text>
+<path class="w" d="M684 673V718"/><text x="729" y="739" class="s">LED [15:0]</text>
+<rect x="463" y="758" width="294" height="60"/>
+<text x="610" y="783" class="h">Read response mux</text><text x="610" y="805" class="s">Registered select · 1 cycle</text>
+<path class="w" d="M463 807H245V397H455"/>
+<text transform="translate(234 619) rotate(-90)">dmem_read_data [31:0]</text>
+<text x="610" y="852">Peripheral offsets relative to 0x1000_0000</text>
+<text x="68" y="546" transform="rotate(-90 68 546)" class="b">Shared serial input</text>
+<text x="95" y="546" transform="rotate(-90 95 546)">Boot receiver + runtime receiver</text>
+</svg>

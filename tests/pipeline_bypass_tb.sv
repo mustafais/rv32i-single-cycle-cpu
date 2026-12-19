@@ -1,5 +1,7 @@
 `timescale 1ns/1ps
-module pipeline_bypass_tb;
+module pipeline_bypass_tb #(
+    parameter int READ_LATENCY = 1, WRITE_LATENCY = 1, BLOCK_CYCLES = 0
+);
     logic clk = 0;
     always #5 clk = ~clk;
     logic reset = 1, mem_prog_we = 0, mem_prog_data_select = 0;
@@ -7,13 +9,22 @@ module pipeline_bypass_tb;
     logic [31:0] mem_prog_data = 0;
     wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
+    wire dmem_req_ready, dmem_resp_valid;
     wire [2:0] dmem_funct3;
     logic [15:0] SW = 0;
     wire [15:0] LED;
     logic uart_rx = 1'b1;
     wire uart_tx;
     CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
-    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
+    // Inject request backpressure independently of BRAM response latency.
+    integer blocked = 0, waits = 0, loads = 0, load_writes = 0;
+    wire bus_ready;
+    wire block_request = dmem_write_en && blocked < BLOCK_CYCLES;
+    assign dmem_req_ready = bus_ready && !block_request;
+    memory_bus #(.DMEM_DEPTH(64), .READ_LATENCY(READ_LATENCY),
+                 .WRITE_LATENCY(WRITE_LATENCY)) dmem_bus (
+        .dmem_req_ready(bus_ready), .dmem_write_en(dmem_write_en && !block_request), .*
+    );
     logic [31:0] program_words [0:63];
     integer i, stalls = 0, stores = 0;
     bit priority_seen = 0, load_bypass_seen = 0;
@@ -37,9 +48,17 @@ module pipeline_bypass_tb;
             $fatal(1, "x%0d got %h expected %h", regnum, dut.register_1.regs[regnum], expected);
     endtask
     always @(posedge clk) if (!reset) begin
-        if (dut.load_stall) stalls = stalls + 1;
+        if (block_request) blocked <= blocked + 1;
+        if (dut.response_wait) begin
+            waits = waits + 1;
+            if (dut.register_write_en || dmem_write_en || dmem_read_en || dut.redirect)
+                $fatal(1, "Side effect during response wait");
+        end
+        if (dut.register_write_en && dut.memwb.mem_to_reg) load_writes = load_writes + 1;
+        if (dmem_read_en && dmem_req_ready) loads = loads + 1;
+        if (!dut.mem_stall && dut.load_stall) stalls = stalls + 1;
         if (dmem_write_en) begin
-            stores = stores + 1;
+            if (dmem_req_ready) stores = stores + 1;
             if (dmem_addr !== 4 || dmem_write_data !== 22)
                 $fatal(1, "Wrong-path store or bad store forwarding");
         end
@@ -49,7 +68,7 @@ module pipeline_bypass_tb;
                 $fatal(1, "EX/MEM must override older MEM/WB value on both operands");
             priority_seen = 1;
         end
-        if (dut.idex.valid && dut.idex.pc == 24) begin
+        if (!dut.mem_stall && dut.idex.valid && dut.idex.pc == 24) begin
             if (dut.forward_a !== 1 || dut.forward_b !== 1 ||
                 dut.ex_rs1 !== 11 || dut.ex_rs2 !== 11)
                 $fatal(1, "Load result was not forwarded from MEM/WB");
@@ -89,6 +108,9 @@ module pipeline_bypass_tb;
         check_reg(0,0); check_reg(1,2); check_reg(2,4); check_reg(3,7);
         check_reg(4,11); check_reg(5,22); check_reg(6,22);
         check_reg(8,56); check_reg(9,57); check_reg(11,10);
+        if (blocked != BLOCK_CYCLES || waits != 2*(READ_LATENCY-1) + WRITE_LATENCY-1 ||
+            loads != 2 || load_writes != 2)
+            $fatal(1, "blocked=%0d waits=%0d loads=%0d writebacks=%0d", blocked, waits, loads, load_writes);
         if (stalls != 2 || stores != 1 || !priority_seen || !load_bypass_seen)
             $fatal(1, "Missing forwarding/stall coverage: stalls=%0d stores=%0d", stalls, stores);
         if (dmem_bus.dmem.memory[1] !== 22 || dmem_bus.dmem.memory[2] !== 32'hdeadbeef)

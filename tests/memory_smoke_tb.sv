@@ -1,5 +1,8 @@
 `timescale 1ns/1ps
-module memory_smoke_tb;
+module memory_smoke_tb #(
+    parameter int FETCH_LATENCY = 1, DATA_LATENCY = 1,
+    parameter bit CAN_CANCEL = 1
+);
     logic clk = 0;
     always #5 clk = ~clk;
     logic reset = 1;
@@ -8,14 +11,70 @@ module memory_smoke_tb;
     logic [31:0] mem_prog_data = 0;
     wire [31:0] imem_addr, imem_value, dmem_addr, dmem_write_data, dmem_read_data;
     wire dmem_write_en, dmem_read_en;
+    wire dmem_req_ready, dmem_resp_valid;
     wire [2:0] dmem_funct3;
     logic [15:0] SW = 0;
     wire [15:0] LED;
     logic uart_rx = 1'b1;
     wire uart_tx;
-    CPU #(.IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
-    memory_bus #(.DMEM_DEPTH(64)) dmem_bus (.*);
+    CPU #(.IMEM_CAN_CANCEL(CAN_CANCEL), .IMEM_READ_LATENCY(FETCH_LATENCY), .IMEM_DEPTH(64), .DMEM_DEPTH(64)) dut (.*);
+    memory_bus #(.DMEM_DEPTH(64), .READ_LATENCY(DATA_LATENCY), .WRITE_LATENCY(DATA_LATENCY)) dmem_bus (.*);
     integer stores = 0, reads = 0;
+
+    // Scoreboard the single outstanding fetch independently of IF/ID.
+    logic outstanding = 0;
+    logic [31:0] fetch_pc, next_pc = 0;
+    integer age = 0, loop_visits = 0;
+    always @(posedge clk) begin
+        if (reset || dut.redirect) begin
+            outstanding <= 0;
+            next_pc <= reset ? 0 : dut.redirect_pc;
+        end else begin
+            if (imem_addr !== next_pc) $fatal(1, "PC changed without request");
+            if (dut.ifid_valid !== (outstanding && age >= FETCH_LATENCY))
+                $fatal(1, "Unexpected fetch response timing at %h", imem_addr);
+            if (dut.ifid_valid) begin
+                if (dut.ifid_pc !== fetch_pc || imem_value !== dut.imem_1.memory[fetch_pc[7:2]])
+                    $fatal(1, "Fetch PC/data mismatch at %h", fetch_pc);
+                if (dut.imem_resp_ready) begin
+                    outstanding <= 0;
+                    if (fetch_pc == 252) loop_visits <= loop_visits + 1;
+                end
+            end
+            if (dut.imem_req_fire) begin
+                if (outstanding && !(dut.ifid_valid && dut.imem_resp_ready))
+                    $fatal(1, "Overwrote pending fetch");
+                outstanding <= 1;
+                fetch_pc <= imem_addr;
+                next_pc <= imem_addr + 4;
+                age <= 1;
+            end else if (outstanding) age <= age + 1;
+        end
+    end
+
+    // Check that a redirected fetch is never decoded, even if the
+    // memory returns it several cycles after the redirect.
+    logic awaiting_target = 0;
+    logic [31:0] target;
+    integer discarded = 0;
+    always @(posedge clk) begin
+        if (reset) awaiting_target <= 0;
+        else if (dut.redirect) begin
+            if (dut.ifid_valid || dut.imem_req_fire) $fatal(1, "Fetch survived redirect");
+            target <= dut.redirect_pc;
+            awaiting_target <= 1;
+        end else if (awaiting_target) begin
+            if (dut.imem_resp_valid && !outstanding) begin
+                if (!dut.imem_resp_ready || dut.ifid_valid || CAN_CANCEL)
+                    $fatal(1, "Stale response not discarded");
+                discarded <= discarded + 1;
+            end
+            if (dut.ifid_valid && dut.imem_resp_ready) begin
+                if (dut.ifid_pc !== target) $fatal(1, "Wrong first PC after redirect");
+                awaiting_target <= 0;
+            end
+        end
+    end
 
     task program_word(input bit data_select, input integer addr, input logic [31:0] value);
         @(negedge clk);
@@ -60,8 +119,10 @@ module memory_smoke_tb;
         @(negedge clk);
         mem_prog_we = 0;
         reset = 0;
-        repeat (60) @(negedge clk);
-        if (imem_addr !== 252) $fatal(1,"Bad final PC: %h",imem_addr);
+        repeat (60 + 20*(FETCH_LATENCY-1) + 4*(DATA_LATENCY-1)) @(negedge clk);
+        if (!CAN_CANCEL && FETCH_LATENCY > 1 && discarded < 3)
+            $fatal(1, "Missing late response coverage");
+        if (loop_visits < 2) $fatal(1,"Did not reach final jump loop");
         if (dut.register_1.regs[1] !== 5 || dut.register_1.regs[2] !== 8 ||
             dut.register_1.regs[3] !== 8 || dut.register_1.regs[4] !== 16 ||
             dut.register_1.regs[5] !== 32 || dut.register_1.regs[7] !== 44 ||

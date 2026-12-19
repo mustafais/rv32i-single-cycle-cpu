@@ -21,6 +21,7 @@ module firmware_cpu_test_tb;
     wire [31:0] dmem_read_data;
     wire dmem_write_en;
     wire dmem_read_en;
+    wire dmem_req_ready, dmem_resp_valid;
     wire [2:0] dmem_funct3;
     logic [15:0] SW = 16'd0;
     wire [15:0] LED;

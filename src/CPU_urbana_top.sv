@@ -57,6 +57,7 @@ module CPU_urbana_top (
     logic [31:0] dmem_addr;
     logic [31:0] dmem_write_data;
     logic        dmem_write_en;
+    logic        dmem_req_ready, dmem_resp_valid;
     logic        dmem_read_en;
     logic [2:0]  dmem_funct3;
     logic [31:0] imem_value;
@@ -100,10 +101,13 @@ module CPU_urbana_top (
         .mem_prog_data_select  (loader_prog_data_select),
         .mem_prog_addr         (loader_prog_addr),
         .mem_prog_data         (loader_prog_data),
+        .dmem_req_ready         (dmem_req_ready),
+        .dmem_resp_valid        (dmem_resp_valid),
         .dmem_addr              (dmem_addr),
         .dmem_write_data        (dmem_write_data),
         .dmem_write_en          (dmem_write_en),
         .dmem_read_en           (dmem_read_en),
+        .dmem_funct3            (dmem_funct3),
         .dmem_read_data         (dmem_read_data),
         .imem_value             (imem_value)
     );
@@ -112,6 +116,8 @@ module CPU_urbana_top (
     memory_bus dmem_bus (
         .clk                   (cpu_clk),
         .reset                 (cpu_reset),
+        .dmem_req_ready         (dmem_req_ready),
+        .dmem_resp_valid        (dmem_resp_valid),
         .dmem_addr             (dmem_addr),
         .dmem_write_data       (dmem_write_data),
         .dmem_write_en         (dmem_write_en),
